@@ -299,6 +299,7 @@ The model forward returns a diagnostic dictionary rather than only `H_hat`:
 ```text
 {
   prediction,
+  target,
   loss,
   mask,
   visible_mask,
@@ -310,10 +311,14 @@ The model forward returns a diagnostic dictionary rather than only `H_hat`:
 
 ## 9. Loss
 
-The first version uses only complex MSE on masked tokens:
+The first version uses only complex MSE on masked tokens. `H_target` is
+`output["target"]`: the same runtime-noised CSI used as the encoder input,
+at 20 dB by default, in both training and evaluation. It is clean only when
+`noise_snr_db` is explicitly `null`. See `docs/tensor-contract.md` for the
+batch-power noise convention.
 
 ```text
-L_m = sum_m |H[m] - H_hat[m]|^2 / |Omega_m|
+L_m = sum_m |H_target[m] - H_hat[m]|^2 / |Omega_m|
 ```
 
 The implementation computes this as the mean over real and imaginary scalar

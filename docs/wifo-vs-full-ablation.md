@@ -5,6 +5,8 @@
 > - Full：`WiFo_ablation/results/full_trial_d4_small_e20.json`
 > - WiFo-like：`WiFo_ablation/results/wifo_baseline_d4_small_e20.json`
 
+> 历史 Small / D4 / 20 epoch 试跑记录，非当前正式协议结果。旧 split 命名和新 20 dB 噪声口径不能混用；原结果不作改写，完整性差异见 `docs/training-completeness-audit.md`。
+
 ## 1. 实验目的
 
 回答「**UPA 改动本身是否带来增益**」——在完全相同的数据、训练代码、超参数、随机种子下，只改变模型结构，对比：

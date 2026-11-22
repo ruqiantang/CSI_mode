@@ -22,8 +22,9 @@ The proposed model is feasible as a first research prototype:
   sixteen times for the same CSI size.
 - The public WiFo repository mainly provides inference and evaluation code;
   its `TrainLoop.run_loop()` method invokes evaluation and does not implement
-  the full pre-training loop described in the paper. A training entry point
-  must be added before running the proposed experiments.
+  the full pre-training loop described in the paper. This repository supplies
+  its own training loop in `scripts/pretrain.py` and `src/wifo_upa/train.py`;
+  that does not mean the full formal experiment has already been validated.
 - Relative-position lookup clamping is an engineering fallback, not the claimed
   generalization mechanism. The main zero-shot experiments must stay within the
   relative-distance range covered by the trained bias tables.
@@ -43,7 +44,9 @@ The proposed model is feasible as a first research prototype:
   evaluation, training-loop, and D1-D19 dataset-shape contracts.
 - `scripts/`: ablation and dataset download entry points.
 - `scripts/pretrain.py`: mixed-dataset lazy-HDF5 pretraining with resumable
-  checkpoints and shape-safe batches.
+  atomic checkpoints, optional gradient accumulation, full validation, and shape-safe batches.
+- `scripts/d4_full_run.py`: plan-only-by-default preparation, CUDA preflight,
+  single-seed D4 Full Base training, resume, and full inference stages.
 - `scripts/verify_cuda.py`: required CUDA forward/backward and AMP check.
 - `scripts/evaluate_checkpoint.py`: task-specific checkpoint evaluation.
 - `scripts/run_public_split_pilot.py`: deterministic train/validation/test
@@ -75,6 +78,16 @@ The proposed model is feasible as a first research prototype:
   official D1 and D4 data.
 
 ## Quick Verification
+
+For the requested single D4 run, start with `docs/d4-full-training-runbook.md`.
+The default is physical batch 128 with no gradient accumulation; smaller batches
+with accumulation are an explicit fallback, never an automatic downgrade.
+Run `python scripts/d4_full_run.py` to print the plan without downloading or training.
+The broader multi-dataset handoff remains in `docs/gpu-rental-readiness.md`.
+See `docs/training-completeness-audit.md` for the earlier reduced D4 runs,
+optional cross-batch gradient accumulation, and the implemented 20 dB
+input/target noise protocol. Historical noise-free runs require an explicit
+`noise_snr_db: null`; their results must not be mixed with new noisy runs.
 
 ```bash
 python -m venv .venv

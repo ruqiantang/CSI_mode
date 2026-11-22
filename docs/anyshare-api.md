@@ -3,6 +3,22 @@
 > 记录从北大网盘（disk.pku.edu.cn）下载 WiFo 数据集 D1–D16 的 API 流程。
 > 完整可运行脚本见 `scripts/download_api.py`。
 
+## 租卡前的小规模检查（2026-11-03）
+
+先设置本地 `ANYSHARE_TOKEN`，再按需列出或下载文件。不会自动租卡或启动训练：
+
+```bash
+python scripts/download_api.py --datasets D4 --list-only
+python scripts/download_api.py --datasets D4 --output data/pretraining
+python scripts/check_data.py --data-root data/pretraining --datasets D4 \
+  --output logs/data-check-d4.json
+```
+
+不传 `--datasets` 默认下载 D1–D16；`--files X_train.mat X_test.mat` 可只拉预训练所需文件。
+下载写入 `.part` 并支持续传，核对网盘给出的字节数后才重命名；任何失败返回非零退出码。
+大小一致不等于内容通过校验，正式开跑前仍需执行 `check_data.py --scan-all --sha256`。
+完整租卡流程和协议阻塞项见 `gpu-rental-readiness.md`。
+
 ## 关键发现
 
 - **API 地址是 `https://disk.pku.edu.cn/api/`**（注意 `/api/` 前缀，之前踩过坑）。

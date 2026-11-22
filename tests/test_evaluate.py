@@ -7,7 +7,9 @@ from wifo_upa.evaluate import (
     estimate_model_flops,
     nmse_full,
     parameter_count,
+    masked_nmse,
 )
+from wifo_upa.baseline import baseline_masked_nmse
 from wifo_upa.model import UPAMAE
 
 
@@ -71,3 +73,54 @@ def test_baseline_flops_use_flattened_antenna_token_count() -> None:
         estimate_baseline_flops(
             config, T=8, K=8, Nh=1, Nv=2, visible_ratio=0.5
         )
+
+
+@pytest.mark.parametrize("metric", [nmse_full, masked_nmse, baseline_masked_nmse])
+def test_nmse_averages_samples_not_batch_power(metric):
+    target = torch.ones(2, 4, 4, 1, 4, dtype=torch.complex128)
+    target[1] *= 10
+    prediction = target.clone()
+    prediction[0] = 0
+    if metric is nmse_full:
+        actual = metric(target, prediction)
+    else:
+        tokens = 1 if metric is baseline_masked_nmse else 4
+        actual = metric(target, prediction, torch.ones(2, tokens, dtype=torch.bool), 4, 4)
+    assert actual == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize("metric", [nmse_full, masked_nmse, baseline_masked_nmse])
+def test_nmse_rejects_an_individual_zero_power_sample(metric):
+    target = torch.ones(2, 4, 4, 1, 4, dtype=torch.complex128)
+    target[1] = 0
+    with pytest.raises(ValueError, match="all-zero"):
+        if metric is nmse_full:
+            metric(target, target)
+        else:
+            tokens = 1 if metric is baseline_masked_nmse else 4
+            metric(target, target, torch.ones(2, tokens, dtype=torch.bool), 4, 4)
+
+
+def test_evaluation_weights_partial_last_batch_by_sample_count():
+    from wifo_upa.train import Trainer
+
+    trainer = Trainer(UPAMAE(tiny_config()), device="cpu")
+    target = torch.ones(3, 4, 4, 1, 4, dtype=torch.complex128)
+    target[2] *= 10
+
+    def fixed_output(channel, task, training):
+        prediction = channel.clone()
+        prediction[channel.real[:, 0, 0, 0, 0] == 10] = 0
+        return {
+            "prediction": prediction, "target": channel,
+            "mask": torch.ones(channel.shape[0], 4, dtype=torch.bool),
+            "num_tokens": 4, "num_visible_tokens": 2,
+        }
+
+    trainer._run_one = fixed_output
+    for batch_size in (1, 2, 3):
+        for result in (trainer.evaluate_task(torch.split(target, batch_size), "random"),
+                       trainer.evaluate(torch.split(target, batch_size))):
+            assert result["samples"] == 3
+            assert result["nmse"] == pytest.approx(1 / 3)
+            assert result["nmse_full"] == pytest.approx(1 / 3)

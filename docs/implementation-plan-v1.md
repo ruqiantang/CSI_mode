@@ -293,6 +293,7 @@ It returns a dictionary, not only the prediction:
 ```python
 {
     "prediction": H_hat,
+    "target": H_target,
     "loss": loss,
     "mask": mask,
     "visible_mask": visible_mask,
@@ -305,6 +306,7 @@ It returns a dictionary, not only the prediction:
 Definitions:
 
 - `prediction`: complex tensor `[B,T,K,Nh,Nv]`
+- `target`: complex tensor `[B,T,K,Nh,Nv]`, the same runtime-noised CSI used as input (20 dB by default); use this for NMSE rather than the unmodified external `H`
 - `loss`: scalar masked complex MSE
 - `mask`: `[B,L]`, true means masked
 - `visible_mask`: `[B,L]`, true means visible
@@ -396,6 +398,9 @@ Training also implements:
 - cosine decay
 - five-epoch warmup
 - checkpoint saving and resuming
+- atomic epoch-boundary checkpoints with RNG/GradScaler and scheduler settings
+- optional sample-weighted microbatch accumulation (default: disabled)
+- full held-out validation with isolated fixed-seed RNG and validation-selected best checkpoints
 - mixed precision when available
 - gradient clipping
 - finite-loss checks

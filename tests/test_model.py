@@ -44,6 +44,7 @@ def test_model_forward_output_contract_and_backward() -> None:
 
     assert set(output) == {
         "prediction",
+        "target",
         "loss",
         "mask",
         "visible_mask",
@@ -52,6 +53,7 @@ def test_model_forward_output_contract_and_backward() -> None:
         "num_visible_tokens",
     }
     assert output["prediction"].shape == H.shape
+    assert output["target"].shape == H.shape
     assert output["mask"].shape == (2, 16)
     assert output["mask"].dtype == torch.bool
     assert output["visible_mask"].shape == (2, 16)

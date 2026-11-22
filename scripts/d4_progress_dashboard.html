@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="refresh" content="300">
+  <title>D4训练监控 · 每5分钟更新</title>
+  <style>
+    body { margin: 0; background: #fff; color: #17202a; font: 16px/1.6 system-ui, sans-serif; }
+    main { max-width: 1280px; margin: 24px auto; padding: 0 20px; }
+    h1 { font-size: 24px; font-weight: 600; margin: 0; }
+    p { margin: 8px 0; }
+    nav { display: flex; flex-wrap: wrap; gap: 20px; margin: 12px 0; }
+    a { color: #245caa; }
+    img { display: block; width: 100%; height: auto; }
+    #status { font-variant-numeric: tabular-nums; }
+    .warning { color: #a32b1f; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>D4训练监控</h1>
+    <p>服务器每5分钟检查并更新曲线；本页每5分钟刷新。仅通过本机SSH隧道访问。</p>
+    <p id="status" role="status">正在读取快照；请以图上北京时间为准。</p>
+    <p id="changes"></p>
+    <nav aria-label="检查记录"><a href="latest.txt">本次检查详情</a><a href="full-history.png">完整训练曲线</a><a href="latest.json">结构化结果</a></nav>
+    <img id="chart" src="latest.png" alt="D4四项验证NMSE：每轮原始曲线、10轮均线和论文测试参考。">
+    <p>正降幅表示改善，负降幅表示回升。论文虚线是测试结果，不是同口径对照。监控不修改训练，不自动关机，也不向聊天发送消息。</p>
+  </main>
+  <script>
+    (async () => {
+      const status = document.getElementById("status");
+      try {
+        const responses = await Promise.all([fetch("latest.json", { cache: "no-store" }), fetch("health.json", { cache: "no-store" })]);
+        if (responses.some(response => !response.ok)) throw new Error("报告读取失败");
+        const [report, health] = await Promise.all(responses.map(response => response.json()));
+        const stale = !report.complete && Date.now() - Date.parse(report.checked_at_utc) > (report.interval_seconds + 90) * 1000;
+        const warnings = [...report.alerts];
+        if (!health.ok) warnings.push("绘图检查失败：" + health.error);
+        if (stale) warnings.push("快照已过期，请检查监控连接");
+        status.classList.toggle("warning", warnings.length > 0);
+        status.textContent = `北京时间 ${report.checked_at_beijing.replace("T", " ")} · ${report.completed_epochs}/${report.total_epochs}轮 · ${warnings.length ? warnings.join("；") : report.complete ? "训练与最终评估已完成" : "无监控告警"}`;
+        const names = { temporal: "时域", frequency: "频域", spatial: "空间", random: "随机" };
+        document.getElementById("changes").textContent = "较上次检查的降低幅度：" + Object.entries(names).map(([task, name]) => {
+          const value = report.tasks[task].since_check_drop_percent;
+          return `${name} ${value === null ? "暂无新轮次/首次检查" : (value >= 0 ? "+" : "") + value.toFixed(2) + "%"}`;
+        }).join("；");
+        document.getElementById("chart").src = "latest.png?checked=" + encodeURIComponent(report.checked_at_utc);
+      } catch (error) {
+        status.classList.add("warning");
+        status.textContent = "无法读取最新状态；当前曲线可能过期：" + error.message;
+      }
+    })();
+  </script>
+</body>
+</html>

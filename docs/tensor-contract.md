@@ -20,6 +20,14 @@ X[:,0] = Re(H)
 X[:,1] = Im(H)
 ```
 
+Both models then add runtime AWGN at `noise_snr_db=20.0` by default, before
+embedding or masking. Noise power is `mean(X**2) * 0.01` over the whole batch.
+The same noisy tensor supplies encoder inputs and reconstruction targets,
+including in eval mode; `output["target"]` is its complex `[B,T,K,Nh,Nv]`
+representation and must also be used for NMSE. The external `H` is not mutated.
+Use `noise_snr_db: null` explicitly for noise-free legacy/control runs. Do not
+add a second copy of noise in the dataset loader or evaluation code.
+
 MATLAB v7.3 files store the public WiFo data as:
 
 ```text
@@ -163,6 +171,12 @@ Every training and evaluation report records:
 - approximate forward FLOPs
 - training or inference wall time
 - peak CUDA allocated memory when CUDA is available
+
+NMSE is the mean of per-sample error-power/signal-power ratios, not a ratio
+of batch totals. Across batches the mean is weighted by actual sample counts,
+including short final batches. A zero-power target sample is rejected.
+Training also reports actual samples, physical batches, optimizer updates,
+AMP-skipped updates, and the final accumulation window's sample count.
 
 The FLOPs estimate doubles multiply-accumulate operations and excludes I/O,
 Python overhead, loss reduction, and checkpointing. CPU peak memory is reported

@@ -299,8 +299,8 @@ class ShapeBucketBatchSampler(Sampler[list[int]]):
 def load_mat_csi(path: str | Path, upa_shape: Tuple[int, int]) -> torch.Tensor:
     """Load a complex MATLAB CSI tensor and restore its UPA shape.
 
-    This loader supports standard MATLAB files through ``scipy.io`` and v7.3
-    files through ``h5py`` when either package is installed.
+    This loader supports standard MATLAB files through ``scipy.io`` and both
+    v7.3 and staged canonical HDF5 files through ``h5py``.
     """
     path = Path(path)
     if not path.exists():
@@ -309,7 +309,19 @@ def load_mat_csi(path: str | Path, upa_shape: Tuple[int, int]) -> torch.Tensor:
     if Nh <= 0 or Nv <= 0:
         raise ValueError("UPA dimensions must be positive")
 
-    try:
+    import h5py
+
+    if h5py.is_hdf5(path):
+        with h5py.File(path, "r") as handle:
+            candidates = list(handle.keys())
+            if len(candidates) != 1:
+                raise ValueError(
+                    f"expected one data variable in {path}, found {candidates}"
+                )
+            array = _matlab_v73_to_btkn(
+                _normalise_complex_array(np.asarray(handle[candidates[0]]))
+            )
+    else:
         from scipy.io import loadmat
 
         raw = loadmat(path)
@@ -319,24 +331,6 @@ def load_mat_csi(path: str | Path, upa_shape: Tuple[int, int]) -> torch.Tensor:
                 f"expected one data variable in {path}, found {candidates}"
             )
         array = _normalise_complex_array(np.asarray(raw[candidates[0]]))
-    except (ImportError, NotImplementedError):
-        try:
-            import h5py
-
-            with h5py.File(path, "r") as handle:
-                candidates = list(handle.keys())
-                if len(candidates) != 1:
-                    raise ValueError(
-                        f"expected one data variable in {path}, found {candidates}"
-                    )
-                array = _matlab_v73_to_btkn(
-                    _normalise_complex_array(np.asarray(handle[candidates[0]]))
-                )
-        except ImportError as exc:
-            raise ImportError(
-                "install scipy or h5py to load MATLAB CSI files"
-            ) from exc
-
     tensor = torch.as_tensor(array)
     if not torch.is_complex(tensor):
         tensor = tensor.to(torch.complex128)

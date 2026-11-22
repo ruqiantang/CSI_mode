@@ -1,0 +1,151 @@
+<div id="d4-progress-chart">
+  <h2>D4：四项验证 NMSE 的下降趋势</h2>
+  <div class="text-small" data-checked></div>
+  <div class="viz-row text-small" aria-label="曲线图例">
+    <span><svg width="24" height="12" aria-hidden="true"><line x1="1" y1="6" x2="23" y2="6" stroke="var(--foreground)" opacity="0.35"></line></svg> 每轮原始值</span>
+    <span><svg width="24" height="12" aria-hidden="true"><line x1="1" y1="6" x2="23" y2="6" stroke="var(--foreground)" stroke-width="2.4"></line></svg> 10轮移动均值</span>
+    <span><svg width="24" height="12" aria-hidden="true"><line x1="1" y1="6" x2="23" y2="6" stroke="var(--foreground)" stroke-dasharray="4 3"></line></svg> 论文测试参考，非同口径比较</span>
+  </div>
+  <div class="d4-panels" data-panels></div>
+  <div class="text-small" data-checkpoint></div>
+  <div class="tooltip d4-tooltip" role="tooltip" hidden></div>
+  <script type="application/json" data-progress>__D4_PROGRESS_DATA__</script>
+</div>
+<style>
+  #d4-progress-chart { position: relative; display: grid; gap: calc(var(--font-size-base) * 0.7); color: var(--foreground); }
+  #d4-progress-chart .d4-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(var(--font-size-base) * 1.4); }
+  #d4-progress-chart .d4-panel { min-width: 0; }
+  #d4-progress-chart .d4-values { margin-top: calc(var(--font-size-base) * 0.25); font-variant-numeric: tabular-nums; }
+  #d4-progress-chart .d4-plot { display: block; width: 100%; overflow: visible; }
+  #d4-progress-chart .d4-plot text { fill: var(--foreground); font-size: 12px; }
+  #d4-progress-chart .d4-plot .domain { display: none; }
+  #d4-progress-chart .d4-plot .tick line { stroke: var(--border); }
+  #d4-progress-chart .d4-tooltip { position: absolute; pointer-events: none; z-index: 2; background: var(--popover); color: var(--popover-foreground); padding: calc(var(--font-size-base) * 0.5); max-width: calc(100% - 16px); }
+  #d4-progress-chart .d4-tooltip[hidden] { display: none; }
+  @media (max-width: 680px) { #d4-progress-chart .d4-panels { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script>
+(() => {
+  const root = document.getElementById("d4-progress-chart");
+  const payload = JSON.parse(root.querySelector("[data-progress]").textContent);
+  const report = payload.report;
+  const completeHistory = payload.history;
+  const taskDefinitions = [
+    ["temporal", "时域 temporal", "var(--viz-series-1)"],
+    ["frequency", "频域 frequency", "var(--viz-series-2)"],
+    ["spatial", "空间 antenna", "var(--viz-series-3)"],
+    ["random", "随机 random", "var(--viz-series-4)"]
+  ];
+  const tooltip = root.querySelector(".d4-tooltip");
+  const checked = report.checked_at_beijing.replace("T", " ").slice(0, 19);
+  root.querySelector("[data-checked]").textContent = `北京时间 ${checked} · ${report.completed_epochs}/${report.total_epochs}轮 · 最近60轮 · 1000样本验证快照`;
+  root.querySelector("[data-checkpoint]").textContent = `选定最佳检查点：第${report.selected_best_epoch}轮（三任务均值，不含空间）。正降幅为改善，负降幅为回升。`;
+  if (typeof d3 === "undefined") {
+    root.querySelector("[data-panels]").textContent = "绘图库未加载；已另存可离线查看的曲线图。";
+    return;
+  }
+  const panelRoot = root.querySelector("[data-panels]");
+  const panels = taskDefinitions.map(([task, title, color]) => {
+    const panel = document.createElement("section");
+    panel.className = "d4-panel";
+    const heading = document.createElement("h3");
+    heading.textContent = title;
+    const values = document.createElement("div");
+    values.className = "d4-values tabular-nums";
+    const metrics = report.tasks[task];
+    values.textContent = `当前 ${metrics.current.toFixed(5)} · 最低 ${metrics.best.toFixed(5)}`;
+    const change = document.createElement("div");
+    change.className = "text-small d4-values";
+    const reduction = metrics.window_drop_percent;
+    const windowLabel = report.window_epochs ? `${report.window_epochs[0].join("–")} → ${report.window_epochs[1].join("–")}轮` : "不足20轮";
+    change.textContent = reduction === null ? "暂不足两个10轮窗口" : `10轮均值降幅 ${reduction >= 0 ? "+" : ""}${reduction.toFixed(2)}%（${windowLabel}）`;
+    const since = document.createElement("div");
+    since.className = "text-small d4-values";
+    since.textContent = metrics.since_check_drop_percent === null ? "较上次5分钟检查：首次检查或暂无新完成轮次" : `较上次5分钟检查降低 ${metrics.since_check_drop_percent >= 0 ? "+" : ""}${metrics.since_check_drop_percent.toFixed(2)}%`;
+    const chart = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    chart.classList.add("d4-plot");
+    chart.setAttribute("role", "img");
+    chart.setAttribute("aria-label", `${title}验证NMSE，当前${metrics.current.toFixed(5)}，最低${metrics.best.toFixed(5)}，第${metrics.best_epoch}轮。`);
+    panel.append(heading, values, change, since, chart);
+    panelRoot.appendChild(panel);
+    const observations = completeHistory.map((record, index) => ({
+      epoch: record.epoch,
+      raw: record[task],
+      rolling: index < 9 ? null : d3.mean(completeHistory.slice(index - 9, index + 1), item => item[task])
+    })).slice(-60);
+    return { panel, chart, task, title, color, observations, metrics };
+  });
+  function drawChart(item) {
+    const width = item.panel.getBoundingClientRect().width;
+    if (width < 1 || item.drawnWidth === width) return;
+    item.drawnWidth = width;
+    const height = 252;
+    const margin = { top: 16, right: 18, bottom: 50, left: 64 };
+    const right = width - margin.right;
+    const bottom = height - margin.bottom;
+    const svg = d3.select(item.chart);
+    svg.selectAll("*").remove();
+    svg.attr("viewBox", `0 0 ${width} ${height}`).attr("height", height);
+    svg.append("title").text(`${item.title}：最近60轮验证曲线`);
+    svg.append("desc").text("细线为每轮NMSE，粗线为10轮移动均值，虚线为论文最终测试参考，圆点为窗口内验证最低值。悬停或点击查看插值位置。各图纵轴独立标注。 ");
+    const reference = report.paper_reference[item.task];
+    const domainValues = item.observations.flatMap(point => [point.raw, point.rolling]).filter(value => value !== null);
+    if (reference !== undefined) domainValues.push(reference);
+    const [minimum, maximum] = d3.extent(domainValues);
+    const spread = Math.max(maximum - minimum, maximum * 0.05, 0.0001);
+    const vertical = d3.scaleLinear().domain([Math.max(0, minimum - spread * 0.12), maximum + spread * 0.12]).nice().range([bottom - 5, margin.top + 5]);
+    const epochExtent = d3.extent(item.observations, point => point.epoch);
+    if (epochExtent[0] === epochExtent[1]) epochExtent[1] += 1;
+    const horizontal = d3.scaleLinear().domain(epochExtent).range([margin.left + 5, right - 5]);
+    svg.append("rect").attr("data-chart-frame", "").attr("x", margin.left).attr("y", margin.top).attr("width", right - margin.left).attr("height", bottom - margin.top).attr("fill", "none").attr("stroke", "var(--border)");
+    svg.append("g").attr("transform", `translate(${margin.left},0)`).call(d3.axisLeft(vertical).ticks(4).tickFormat(d3.format(".3f")).tickSize(0).tickPadding(7));
+    svg.append("g").attr("transform", `translate(0,${bottom})`).call(d3.axisBottom(horizontal).ticks(width < 400 ? 3 : 5).tickFormat(d3.format("d")).tickSize(4).tickPadding(7));
+    svg.append("text").attr("class", "axis-title").attr("data-axis", "x").attr("x", (margin.left + right) / 2).attr("y", height - 5).attr("text-anchor", "middle").text("训练轮次 epoch");
+    svg.append("text").attr("class", "axis-title").attr("data-axis", "y").attr("transform", `translate(13,${(margin.top + bottom) / 2}) rotate(-90)`).attr("text-anchor", "middle").text("验证 NMSE（线性）");
+    if (reference !== undefined) {
+      svg.append("line").attr("x1", margin.left).attr("x2", right).attr("y1", vertical(reference)).attr("y2", vertical(reference)).attr("stroke", "var(--foreground)").attr("stroke-dasharray", "4 3").attr("opacity", 0.55);
+      svg.append("text").attr("x", right - 5).attr("y", vertical(reference) - 6).attr("text-anchor", "end").text(`论文测试 ${reference.toFixed(3)}`);
+    }
+    for (const [field, strokeWidth, opacity] of [["raw", 1.2, 0.35], ["rolling", 2.4, 1]]) {
+      svg.append("path").datum(item.observations).attr("d", d3.line().defined(point => point[field] !== null).x(point => horizontal(point.epoch)).y(point => vertical(point[field]))).attr("fill", "none").attr("stroke", item.color).attr("stroke-width", strokeWidth).attr("opacity", opacity);
+    }
+    if (item.metrics.best_epoch >= epochExtent[0]) {
+      svg.append("circle").attr("cx", horizontal(item.metrics.best_epoch)).attr("cy", vertical(item.metrics.best)).attr("r", 3.5).attr("fill", item.color).attr("data-tooltip", `最佳验证：第${item.metrics.best_epoch}轮，${item.metrics.best.toFixed(5)}`);
+    }
+    const guide = svg.append("line").attr("data-chart-hover-guide", "").attr("y1", margin.top).attr("y2", bottom).attr("stroke", "var(--foreground)").attr("opacity", 0);
+    const markers = ["raw", "rolling"].map(field => svg.append("circle").attr("data-chart-hover-marker", field).attr("r", field === "raw" ? 3 : 4).attr("fill", item.color).attr("opacity", 0));
+    let pinned = false;
+    const bisector = d3.bisector(point => point.epoch).left;
+    function showDetails(event) {
+      const position = Math.max(horizontal.range()[0], Math.min(horizontal.range()[1], d3.pointer(event, item.chart)[0]));
+      const epoch = horizontal.invert(position);
+      const index = Math.max(1, Math.min(item.observations.length - 1, bisector(item.observations, epoch)));
+      const previous = item.observations[Math.max(0, index - 1)];
+      const next = item.observations[Math.min(index, item.observations.length - 1)];
+      const fraction = next.epoch === previous.epoch ? 0 : (epoch - previous.epoch) / (next.epoch - previous.epoch);
+      const interpolated = ["raw", "rolling"].map(field => previous[field] === null || next[field] === null ? null : previous[field] + (next[field] - previous[field]) * fraction);
+      guide.attr("x1", position).attr("x2", position).attr("opacity", 0.4);
+      markers.forEach((marker, markerIndex) => marker.attr("cx", position).attr("cy", interpolated[markerIndex] === null ? bottom : vertical(interpolated[markerIndex])).attr("opacity", interpolated[markerIndex] === null ? 0 : 1));
+      tooltip.replaceChildren();
+      for (const text of [`${item.title} · 第${epoch.toFixed(1)}轮（插值）`, `每轮值：${interpolated[0].toFixed(5)}`, `10轮均值：${interpolated[1] === null ? "不足10轮" : interpolated[1].toFixed(5)}`]) {
+        const line = document.createElement("div");
+        line.textContent = text;
+        tooltip.appendChild(line);
+      }
+      tooltip.hidden = false;
+      const rootBounds = root.getBoundingClientRect();
+      const chartBounds = item.chart.getBoundingClientRect();
+      tooltip.style.left = `${Math.max(0, Math.min(rootBounds.width - tooltip.offsetWidth - 4, chartBounds.left - rootBounds.left + position + 8))}px`;
+      tooltip.style.top = `${Math.max(0, chartBounds.top - rootBounds.top + margin.top)}px`;
+    }
+    svg.append("rect").attr("data-chart-hit", "").attr("data-chart-hover-overlay", "cross-series").attr("x", margin.left).attr("y", margin.top).attr("width", right - margin.left).attr("height", bottom - margin.top).attr("fill", "transparent")
+      .on("pointermove", event => { if (!pinned) showDetails(event); })
+      .on("click", event => { showDetails(event); pinned = !pinned; })
+      .on("pointerleave", () => { if (!pinned) { tooltip.hidden = true; guide.attr("opacity", 0); markers.forEach(marker => marker.attr("opacity", 0)); } });
+  }
+  const observer = new ResizeObserver(() => panels.forEach(drawChart));
+  panels.forEach(item => observer.observe(item.panel));
+  panels.forEach(drawChart);
+})();
+</script>

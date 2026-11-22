@@ -152,7 +152,7 @@ python scripts/bench.py --config configs/full_base_geometry.yaml --model-type up
 ## 11. 正式训练命令
 
 > ⚠️ **PLACEHOLDER / DO NOT RUN**：以下命令仅示意结构，**当前不可直接执行**。
-> 原因：预训练集合必须是 160000 样本 = `X_train.mat`(9000) + `X_test.mat`(1000 validation)，而下面只接了 `X_train.mat`。且数据尚未解压到 `data/`、20 dB 噪声 runtime 实现尚未落地、D17/D18 zero-shot 文件待核实。映射确定后按 DATA_PROTOCOL_AUDIT.md §1 补齐 `--data` 里的 validation 文件。
+> 原因：预训练集合必须是 160000 样本 = `X_train.mat`(9000) + `X_test.mat`(1000 validation)，而下面只接了 `X_train.mat`。且全量数据尚未就绪、有效 batch 128 尚待实际 GPU 验证、D17/D18 zero-shot 文件口径待核实。20 dB runtime 噪声已补齐，但不解除这些启动门槛。按 DATA_PROTOCOL_AUDIT.md §1 补齐 `--data` 里的 validation 文件，完整性检查见 `docs/training-completeness-audit.md`。
 
 **WiFo-Base（D1–D16 联合预训练，seed=17）：**
 

@@ -17,6 +17,7 @@ def test_wifo_paper_config_three_tasks_no_spatial() -> None:
     assert config.decoder_embed_dim == 512
     assert config.depth == 6
     assert config.decoder_depth == 4
+    assert config.noise_snr_db == 20.0
     assert config.pe_mode == "control"
     assert config.use_upa_bias is False
     assert config.allow_spatial_mask is False
@@ -32,6 +33,7 @@ def test_full_geometry_config_four_tasks_antenna_only() -> None:
     assert config.use_upa_bias is True
     assert config.allow_spatial_mask is True
     assert config.spatial_types == ("antenna",)
+    assert config.noise_snr_db == 20.0
 
     trainer = Trainer(UPAMAE(config), device="cpu")
     assert trainer.available_tasks() == [

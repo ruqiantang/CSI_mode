@@ -16,3 +16,4 @@ max_delta_r: 3
 max_delta_c: 7
 allow_spatial_mask: false
 dropout: 0.0
+noise_snr_db: 20.0

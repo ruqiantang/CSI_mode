@@ -8,9 +8,11 @@ import torch
 from torch import nn
 
 from .attention import GeometryAwareBlock
+from .evaluate import mean_sample_nmse
 from .config import ModelConfig
 from .initialization import initialize_model_weights
 from .masks import make_mask
+from .noise import add_batch_awgn
 from .pe import _even_allocation, _sincos_1d
 
 
@@ -36,14 +38,12 @@ def baseline_masked_nmse(
             f"mask shape {tuple(mask.shape)} does not match "
             f"{tuple(target.shape[:2])}"
         )
-    if not mask.any():
-        raise ValueError("cannot compute NMSE with an empty mask")
+    selected = mask.to(device=target.device, dtype=torch.bool)
+    if not selected.any(dim=1).all():
+        raise ValueError("cannot compute NMSE with an empty mask in any sample")
     error = ((pred - target) ** 2).sum(dim=-1)
     power = (target**2).sum(dim=-1)
-    return float(
-        (error[mask.to(target.device)]).sum().item()
-        / power[mask.to(target.device)].sum().item()
-    )
+    return mean_sample_nmse(error.masked_fill(~selected, 0), power.masked_fill(~selected, 0))
 
 
 class WiFoPatchEmbed(nn.Module):
@@ -177,6 +177,7 @@ class WiFoLikeBaseline(nn.Module):
         x = torch.stack((H.real, H.imag), dim=1).to(
             self.embed.proj.weight.dtype
         )
+        x = add_batch_awgn(x, self.config.noise_snr_db)
         tokens = self.embed(x)
         coords = self._coords(Tp, Kp, Np).to(H.device)
         tokens = tokens + self._pe(coords, self.config.embed_dim)
@@ -219,6 +220,11 @@ class WiFoLikeBaseline(nn.Module):
         prediction_complex = reconstructed[:, 0] + 1j * reconstructed[:, 1]
         return {
             "prediction": prediction_complex,
+            "target": (
+                H
+                if self.config.noise_snr_db is None
+                else torch.complex(x[:, 0], x[:, 1])
+            ),
             "loss": loss,
             "mask": mask,
             "visible_mask": ~mask,

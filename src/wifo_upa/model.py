@@ -19,6 +19,7 @@ from .geometry import (
 )
 from .initialization import initialize_model_weights
 from .masks import MaskLayout, make_mask
+from .noise import add_batch_awgn
 from .pe import build_positional_encoding
 
 
@@ -140,6 +141,7 @@ class UPAMAE(nn.Module):
         x = torch.stack((H.real, H.imag), dim=1).to(
             self.embed.proj.weight.dtype
         )
+        x = add_batch_awgn(x, self.config.noise_snr_db)
         tokens = self.embed(x)
         mask = make_mask(
             (B, Tp, Kp, Nh, Nv), mask_type, ratio, spatial_type
@@ -212,6 +214,11 @@ class UPAMAE(nn.Module):
 
         return {
             "prediction": prediction_complex,
+            "target": (
+                H
+                if self.config.noise_snr_db is None
+                else torch.complex(x[:, 0], x[:, 1])
+            ),
             "loss": loss,
             "mask": mask,
             "visible_mask": layout.visible_mask,

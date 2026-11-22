@@ -10,6 +10,18 @@ from .geometry import flatten_token_patches, patchify_tf
 
 
 @torch.no_grad()
+def mean_sample_nmse(error: torch.Tensor, power: torch.Tensor) -> float:
+    """Average per-sample power ratios, not a power-weighted batch ratio."""
+    if error.shape != power.shape or error.ndim < 2 or error.shape[0] == 0:
+        raise ValueError("NMSE requires matching nonempty batched power tensors")
+    sample_error = error.flatten(1).sum(dim=1)
+    sample_power = power.flatten(1).sum(dim=1)
+    if (sample_power <= 0).any():
+        raise ValueError("cannot compute NMSE for an all-zero target sample")
+    return float((sample_error / sample_power).mean().item())
+
+
+@torch.no_grad()
 def masked_nmse(
     H: torch.Tensor,
     prediction: torch.Tensor,
@@ -17,7 +29,7 @@ def masked_nmse(
     pt: int,
     pf: int,
 ) -> float:
-    """Compute complex NMSE over masked reconstruction targets."""
+    """Mean per-sample complex NMSE over masked reconstruction targets."""
     if H.shape != prediction.shape:
         raise ValueError(
             f"target and prediction shapes differ: {tuple(H.shape)}, "
@@ -36,18 +48,18 @@ def masked_nmse(
             f"mask shape {tuple(mask.shape)} does not match "
             f"{tuple(target.shape[:2])}"
         )
-    selected = mask.to(target.device)
-    if not selected.any():
-        raise ValueError("cannot compute NMSE with an empty mask")
+    selected = mask.to(device=target.device, dtype=torch.bool)
+    if not selected.any(dim=1).all():
+        raise ValueError("cannot compute NMSE with an empty mask in any sample")
 
     error = ((pred - target) ** 2).sum(dim=-1)
     power = (target**2).sum(dim=-1)
-    return float((error[selected]).sum().item() / power[selected].sum().item())
+    return mean_sample_nmse(error.masked_fill(~selected, 0), power.masked_fill(~selected, 0))
 
 
 @torch.no_grad()
 def nmse_full(H: torch.Tensor, prediction: torch.Tensor) -> float:
-    """Compute complex NMSE over the complete CSI tensor."""
+    """Mean per-sample complex NMSE over the complete CSI tensor."""
     if H.shape != prediction.shape:
         raise ValueError(
             f"target and prediction shapes differ: {tuple(H.shape)}, "
@@ -55,11 +67,7 @@ def nmse_full(H: torch.Tensor, prediction: torch.Tensor) -> float:
         )
     if H.ndim != 5 or not torch.is_complex(H):
         raise ValueError("H must be complex [B,T,K,Nh,Nv]")
-    error = (prediction - H).abs().square().sum()
-    power = H.abs().square().sum()
-    if power == 0:
-        raise ValueError("cannot compute NMSE for an all-zero target")
-    return float((error / power).item())
+    return mean_sample_nmse((prediction - H).abs().square(), H.abs().square())
 
 
 def parameter_count(model: nn.Module) -> int:

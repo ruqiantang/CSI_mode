@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import math
+from itertools import islice
 import random
 import time
+import warnings
 from pathlib import Path
 from typing import Any, Dict, Iterable, Mapping
 
@@ -22,6 +24,8 @@ from .evaluate import (
     peak_memory_bytes,
 )
 from .model import UPAMAE
+from .noise import check_checkpoint_noise
+from .runtime import atomic_path, capture_rng_state, restore_rng_state
 
 DEFAULT_RATIOS = {
     "random": 0.85,
@@ -43,9 +47,12 @@ class Trainer:
         use_amp: bool = False,
         device: torch.device | str | None = None,
         precision: str = "tf32",
+        grad_accum_steps: int = 1,
     ) -> None:
         if task_schedule not in ("sample", "sequential"):
             raise ValueError("task_schedule must be 'sample' or 'sequential'")
+        if isinstance(grad_accum_steps, bool) or not isinstance(grad_accum_steps, int) or grad_accum_steps <= 0:
+            raise ValueError("grad_accum_steps must be a positive integer")
         if use_amp:
             # Legacy alias: --amp historically selected fp16 autocast.
             precision = "fp16"
@@ -57,6 +64,10 @@ class Trainer:
         self.task_schedule = task_schedule
         self.ratios = dict(DEFAULT_RATIOS if ratios is None else ratios)
         self.grad_clip = grad_clip
+        self.grad_accum_steps = grad_accum_steps
+        self.optimizer_updates = 0
+        self.checkpoint_extra: dict = {}
+        self.scheduler_settings: dict | None = None
         self.precision = precision
         self.device = torch.device(device) if device is not None else torch.device(
             "cuda" if torch.cuda.is_available() else "cpu"
@@ -165,81 +176,100 @@ class Trainer:
         self,
         loader: Iterable[torch.Tensor],
         epoch: int = 0,
-    ) -> Dict[str, float]:
+    ) -> Dict[str, Any]:
         self.model.train()
         total_loss = 0.0
         total_flops = 0
         task_token_counts = {}
         batches = 0
+        samples = 0
+        optimizer_steps = 0
+        skipped_steps = 0
+        last_update_samples = 0
         start_time = time.perf_counter()
-        for batch in loader:
-            H = batch[0] if isinstance(batch, (tuple, list)) else batch
-            if not isinstance(H, torch.Tensor):
-                raise TypeError("DataLoader must yield a complex CSI tensor")
-            H = H.to(self.device)
-            if not torch.is_complex(H):
-                raise TypeError("CSI batches must be complex tensors")
-
-            tasks = (
-                [self._choose_task()]
-                if self.task_schedule == "sample"
-                else self.available_tasks()
-            )
-            n_tasks = len(tasks)
+        if self.device.type == "cuda":
+            torch.cuda.reset_peak_memory_stats(self.device)
+        iterator = iter(loader)
+        while True:
+            window = list(islice(iterator, self.grad_accum_steps))
+            if not window:
+                break
+            tensors = [batch[0] if isinstance(batch, (tuple, list)) else batch for batch in window]
+            for tensor in tensors:
+                if not isinstance(tensor, torch.Tensor) or not torch.is_complex(tensor):
+                    raise TypeError("CSI batches must be complex tensors")
+                if tensor.ndim != 5 or tensor.shape[0] == 0:
+                    raise ValueError("CSI batches must have nonempty shape [B,T,K,Nh,Nv]")
+            window_samples = sum(tensor.shape[0] for tensor in tensors)
             self.optimizer.zero_grad(set_to_none=True)
-            batch_loss = 0.0
-            batch_flops = 0
-            for task in tasks:
-                output = self._run_one(H, task, True)
-                counts = task_token_counts.setdefault(
-                    task,
-                    {"num_tokens": 0, "num_visible_tokens": 0, "batches": 0},
+            for tensor in tensors:
+                channel = tensor.to(self.device)
+                batch_samples = channel.shape[0]
+                tasks = (
+                    [self._choose_task()]
+                    if self.task_schedule == "sample"
+                    else self.available_tasks()
                 )
-                counts["num_tokens"] += int(output["num_tokens"])
-                counts["num_visible_tokens"] += int(
-                    output["num_visible_tokens"]
-                )
-                counts["batches"] += 1
-                batch_flops += self._estimate_output_flops(H, output)
-
-                # Gradient-mean protocol: backward each task's loss/n_tasks
-                # immediately, so its computation graph is released before the
-                # next task runs. Peak memory stays ~1 task's activations
-                # instead of n_tasks'. The math is identical to averaging the
-                # losses first then one backward.
-                loss = output["loss"] / n_tasks
-                batch_loss += float(loss.detach().cpu())
-                if self.scaler.is_enabled():
-                    self.scaler.scale(loss).backward()
-                else:
-                    loss.backward()
-                del output, loss
+                for task in tasks:
+                    output = self._run_one(channel, task, True)
+                    counts = task_token_counts.setdefault(
+                        task,
+                        {"num_tokens": 0, "num_visible_tokens": 0, "batches": 0},
+                    )
+                    counts["num_tokens"] += int(output["num_tokens"])
+                    counts["num_visible_tokens"] += int(output["num_visible_tokens"])
+                    counts["batches"] += 1
+                    total_flops += self._estimate_output_flops(channel, output)
+                    task_loss = float(output["loss"].detach().cpu())
+                    if not math.isfinite(task_loss):
+                        self.optimizer.zero_grad(set_to_none=True)
+                        raise RuntimeError(f"non-finite loss at epoch {epoch + 1}: {task_loss}")
+                    total_loss += task_loss * batch_samples / len(tasks)
+                    loss = output["loss"] * (batch_samples / window_samples / len(tasks))
+                    if self.scaler.is_enabled():
+                        self.scaler.scale(loss).backward()
+                    else:
+                        loss.backward()
+                    del output, loss
+                batches += 1
+                samples += batch_samples
+                del channel
 
             if self.scaler.is_enabled():
                 self.scaler.unscale_(self.optimizer)
             if self.grad_clip is not None:
                 nn.utils.clip_grad_norm_(
-                    self.model.parameters(), self.grad_clip
+                    self.model.parameters(), self.grad_clip,
+                    error_if_nonfinite=not self.scaler.is_enabled(),
                 )
+            stepped = True
             if self.scaler.is_enabled():
+                previous_scale = self.scaler.get_scale()
                 self.scaler.step(self.optimizer)
                 self.scaler.update()
+                stepped = self.scaler.get_scale() >= previous_scale
             else:
                 self.optimizer.step()
-            if self.scheduler is not None:
-                self.scheduler.step()
-
-            if not math.isfinite(batch_loss):
-                raise RuntimeError(f"non-finite loss at epoch {epoch}: {batch_loss}")
-            total_loss += batch_loss
-            total_flops += batch_flops
-            batches += 1
+            if stepped:
+                optimizer_steps += 1
+                self.optimizer_updates += 1
+                if self.scheduler is not None:
+                    self.scheduler.step()
+            else:
+                skipped_steps += 1
+            last_update_samples = window_samples
 
         if batches == 0:
             raise ValueError("training loader yielded no batches")
+        if self.device.type == "cuda":
+            torch.cuda.synchronize(self.device)
         return {
-            "loss": total_loss / batches,
+            "loss": total_loss / samples,
             "batches": float(batches),
+            "samples": float(samples),
+            "optimizer_steps": float(optimizer_steps),
+            "skipped_optimizer_steps": float(skipped_steps),
+            "last_update_samples": float(last_update_samples),
             "train_time_seconds": time.perf_counter() - start_time,
             "estimated_forward_flops": float(total_flops),
             "parameter_count": float(parameter_count(self.model)),
@@ -255,6 +285,7 @@ class Trainer:
         self.model.eval()
         values = []
         full_values = []
+        sample_counts = []
         total_flops = 0
         task_token_counts = {}
         start_time = time.perf_counter()
@@ -263,6 +294,7 @@ class Trainer:
         for batch in loader:
             H = batch[0] if isinstance(batch, (tuple, list)) else batch
             H = H.to(self.device)
+            sample_counts.append(H.shape[0])
             task = self._next_eval_task()
             output = self._run_one(H, task, False)
             counts = task_token_counts.setdefault(
@@ -277,7 +309,7 @@ class Trainer:
             if isinstance(self.model, WiFoLikeBaseline):
                 values.append(
                     baseline_masked_nmse(
-                        H,
+                        output["target"],
                         output["prediction"],
                         output["mask"],
                         self.model.config.pt,
@@ -287,7 +319,7 @@ class Trainer:
             else:
                 values.append(
                     masked_nmse(
-                        H,
+                        output["target"],
                         output["prediction"],
                         output["mask"],
                         self.model.config.pt,
@@ -295,14 +327,16 @@ class Trainer:
                     )
                 )
             full_values.append(
-                nmse_full(H, output["prediction"])
+                nmse_full(output["target"], output["prediction"])
             )
             total_flops += self._estimate_output_flops(H, output)
         if not values:
             raise ValueError("evaluation loader yielded no batches")
         return {
-            "nmse": sum(values) / len(values),
-            "nmse_full": sum(full_values) / len(full_values),
+            "nmse": sum(value * count for value, count in zip(values, sample_counts)) / sum(sample_counts),
+            "nmse_full": sum(value * count for value, count in zip(full_values, sample_counts)) / sum(sample_counts),
+            "samples": float(sum(sample_counts)),
+            "batches": float(len(values)),
             "inference_time_seconds": time.perf_counter() - start_time,
             "estimated_forward_flops": float(total_flops),
             "parameter_count": float(parameter_count(self.model)),
@@ -322,6 +356,7 @@ class Trainer:
         self.model.eval()
         values = []
         full_values = []
+        sample_counts = []
         total_flops = 0
         total_tokens = 0
         total_visible_tokens = 0
@@ -333,13 +368,14 @@ class Trainer:
             if not isinstance(H, torch.Tensor) or not torch.is_complex(H):
                 raise TypeError("CSI batches must be complex tensors")
             H = H.to(self.device)
+            sample_counts.append(H.shape[0])
             output = self._run_one(H, task, False)
             total_tokens += int(output["num_tokens"])
             total_visible_tokens += int(output["num_visible_tokens"])
             if isinstance(self.model, WiFoLikeBaseline):
                 values.append(
                     baseline_masked_nmse(
-                        H,
+                        output["target"],
                         output["prediction"],
                         output["mask"],
                         self.model.config.pt,
@@ -349,21 +385,23 @@ class Trainer:
             else:
                 values.append(
                     masked_nmse(
-                        H,
+                        output["target"],
                         output["prediction"],
                         output["mask"],
                         self.model.config.pt,
                         self.model.config.pf,
                     )
                 )
-            full_values.append(nmse_full(H, output["prediction"]))
+            full_values.append(nmse_full(output["target"], output["prediction"]))
             total_flops += self._estimate_output_flops(H, output)
         if not values:
             raise ValueError("evaluation loader yielded no batches")
         batches = len(values)
         return {
-            "nmse": sum(values) / len(values),
-            "nmse_full": sum(full_values) / len(full_values),
+            "nmse": sum(value * count for value, count in zip(values, sample_counts)) / sum(sample_counts),
+            "nmse_full": sum(value * count for value, count in zip(full_values, sample_counts)) / sum(sample_counts),
+            "samples": float(sum(sample_counts)),
+            "batches": float(batches),
             "inference_time_seconds": time.perf_counter() - start_time,
             "estimated_forward_flops": float(total_flops),
             "parameter_count": float(parameter_count(self.model)),
@@ -392,6 +430,7 @@ class Trainer:
         self.scheduler = torch.optim.lr_scheduler.LambdaLR(
             self.optimizer, schedule
         )
+        self.scheduler_settings = {"total_steps": total_steps, "warmup_steps": warmup_steps}
         return self.scheduler
 
     def save_checkpoint(
@@ -410,17 +449,49 @@ class Trainer:
             "task_schedule": self.task_schedule,
             "ratios": self.ratios,
             "precision": self.precision,
+            "noise_snr_db": self.model.config.noise_snr_db,
+            "grad_accum_steps": self.grad_accum_steps,
+            "grad_clip": self.grad_clip,
+            "optimizer_updates": self.optimizer_updates,
+            "scheduler_settings": self.scheduler_settings,
+            "rng_state": capture_rng_state(),
+            "scaler": self.scaler.state_dict(),
             "extra": dict(extra or {}),
         }
-        torch.save(payload, path)
+        with atomic_path(path) as temporary:
+            torch.save(payload, temporary)
 
-    def load_checkpoint(self, path: str | Path) -> int:
-        payload = torch.load(path, map_location=self.device)
+    def load_checkpoint(
+        self, path: str | Path, expected_extra: Mapping[str, Any] | None = None,
+        require_reproducible: bool = False,
+    ) -> int:
+        payload = torch.load(path, map_location="cpu", weights_only=True)
+        check_checkpoint_noise(self.model.config.noise_snr_db, payload)
+        for name, expected in {
+            "precision": self.precision,
+            "task_schedule": self.task_schedule,
+            "ratios": self.ratios,
+            "grad_accum_steps": self.grad_accum_steps,
+            "grad_clip": self.grad_clip,
+            "scheduler_settings": self.scheduler_settings,
+        }.items():
+            if name in payload and payload[name] != expected:
+                raise ValueError(f"checkpoint {name} mismatch: {payload[name]!r} != {expected!r}")
+        for name, expected in (expected_extra or {}).items():
+            if payload.get("extra", {}).get(name) != expected:
+                raise ValueError(f"resume setting mismatch: {name}")
+        has_restart_state = "rng_state" in payload and "scaler" in payload
+        if not has_restart_state:
+            if require_reproducible:
+                raise ValueError("checkpoint lacks RNG/GradScaler restart state")
+            warnings.warn("legacy checkpoint lacks RNG/GradScaler restart state", RuntimeWarning)
         self.model.load_state_dict(payload["model"])
         self.optimizer.load_state_dict(payload["optimizer"])
         if payload.get("scheduler") is not None and self.scheduler is not None:
             self.scheduler.load_state_dict(payload["scheduler"])
-        self.task_schedule = payload.get("task_schedule", self.task_schedule)
-        self.ratios = payload.get("ratios", self.ratios)
-        self.precision = payload.get("precision", self.precision)
+        self.optimizer_updates = int(payload.get("optimizer_updates", 0))
+        self.checkpoint_extra = payload.get("extra", {})
+        if has_restart_state:
+            self.scaler.load_state_dict(payload["scaler"])
+            restore_rng_state(payload["rng_state"])
         return int(payload["epoch"])

@@ -59,6 +59,7 @@ X_test_complex = torch.tensor(np.array(X_test['X_val'], dtype=complex))...
 
 - **标准化 = baked**：论文「pre-standardized using mean and variance of the corresponding dataset」；官方 `src/` 无任何 mean/var 标准化（`normalize_csi_batch` 仅 real/imag 格式转换）。→ 发布的 MAT 已标准化，data pipeline **不需要**再加标准化。
 - **20 dB 噪声 = runtime**：`model.py:1095-1098`（`forward()` 内）每次前向对输入加 `snr_db=20` 高斯噪声（`noise_power = mean(imgs²) × 10^(-2)`，按 batch 功率）。→ **需在 data/model pipeline 的 runtime 加 20dB 噪声**，训练与推理都加。
+- **本次实现与目标核对**：固定官方提交 `a0889e124aeb9dcc423fc37e6796f77c7c4f7f24` 的 `src/model.py::forward()` 将同一个 `imgs_n` 送入 encoder 和 `forward_loss()`；`src/train.py::Sample()` 使用返回的带噪 target 算 NMSE。因此本仓库两个模型已统一为输入、监督目标、评估目标共用一次 20 dB 噪声，不能只给输入加噪后默认把干净 target 当成官方口径。实现见 `src/wifo_upa/noise.py`、两个模型 forward 和 `Trainer`，测试见 `tests/test_noise.py`。
 
 ---
 
@@ -74,7 +75,7 @@ X_test_complex = torch.tensor(np.array(X_test['X_val'], dtype=complex))...
 
 1. **预训练集合** = `X_train.mat` + `X_test.mat`（validation），共 160k。
 2. **D1–D16 评估** = `X_val.mat`（inference，2000）。
-3. **runtime 加 20 dB 噪声**（对应 `model.py` 的 `snr_db=20`，按 batch 功率，训练+推理都加）。
+3. **runtime 加 20 dB 噪声已实现**（对应 `model.py` 的 `snr_db=20`，按 batch 功率，训练+推理都加，使用相同的带噪监督/评估目标）。
 4. **不加标准化**（数据已 baked）。
 5. **Antenna Reconstruction NMSE**：在 D1–D16 inference 集（`X_val.mat`）与 D17/D18 zero-shot 集上，用 antenna mask ratio=0.25，评估被掩天线位置的 NMSE（与 temporal/frequency 同评估协议）。
 
@@ -86,7 +87,7 @@ X_test_complex = torch.tensor(np.array(X_test['X_val'], dtype=complex))...
 |---|---|---|
 | 1 | split 文件映射 | ✅ 已解决（§1） |
 | 2 | 预训练集合组成 | ✅ 已解决（§2，160k = train+validation） |
-| 3 | 标准化 / 噪声位置 | ✅ 已解决（§3，baked / runtime） |
+| 3 | 标准化 / 噪声位置与实现 | ✅ 已解决（§3，baked / runtime；两模型、训练与评估统一目标） |
 | 4 | sequential 显存优化 | ✅ 已完成（train.py 逐 task backward） |
 | 5 | D17/D18 zero-shot 的 inference 文件与样本数 | ⚠️ 需从官方 `WiFo-dataset` 核实（不阻塞 GPU benchmark，阻塞最终 zero-shot 结果） |
 

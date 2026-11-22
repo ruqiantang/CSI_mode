@@ -1,4 +1,6 @@
 # Data and model artifacts
+data/
+checkpoints/
 *.mat
 *.pkl
 *.pth

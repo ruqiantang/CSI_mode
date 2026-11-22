@@ -20,3 +20,4 @@ allow_spatial_mask: true
 spatial_types:
   - antenna
 dropout: 0.0
+noise_snr_db: 20.0

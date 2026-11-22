@@ -95,6 +95,10 @@ def test_train_sample_schedule_and_evaluation() -> None:
     assert set(metrics) == {
         "loss",
         "batches",
+        "samples",
+        "optimizer_steps",
+        "skipped_optimizer_steps",
+        "last_update_samples",
         "train_time_seconds",
         "estimated_forward_flops",
         "parameter_count",
@@ -104,6 +108,8 @@ def test_train_sample_schedule_and_evaluation() -> None:
     assert set(evaluation) == {
         "nmse",
         "nmse_full",
+        "samples",
+        "batches",
         "inference_time_seconds",
         "estimated_forward_flops",
         "parameter_count",
@@ -122,6 +128,8 @@ def test_evaluate_task_reports_each_available_task() -> None:
         assert set(result) == {
             "nmse",
             "nmse_full",
+            "samples",
+            "batches",
             "inference_time_seconds",
             "estimated_forward_flops",
             "parameter_count",

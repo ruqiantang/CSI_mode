@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Dict
@@ -32,6 +33,7 @@ class ModelConfig:
         "block",
     )
     dropout: float = 0.0
+    noise_snr_db: float | None = 20.0
 
     def validate(self) -> None:
         self.spatial_types = tuple(self.spatial_types)
@@ -73,6 +75,12 @@ class ModelConfig:
             raise ValueError("mlp_ratio must be positive")
         if not (0.0 <= self.dropout < 1.0):
             raise ValueError("dropout must satisfy 0 <= dropout < 1")
+        if self.noise_snr_db is not None and (
+            isinstance(self.noise_snr_db, bool)
+            or not isinstance(self.noise_snr_db, (int, float))
+            or not math.isfinite(self.noise_snr_db)
+        ):
+            raise ValueError("noise_snr_db must be a finite number or null")
 
     @classmethod
     def from_dict(cls, values: Dict[str, Any]) -> "ModelConfig":

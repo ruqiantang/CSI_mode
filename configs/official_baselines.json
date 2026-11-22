@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "models": {
+    "wifo": {
+      "display_name": "WiFo-Base",
+      "repository": "https://github.com/PKU-PCNI/WiFo.git",
+      "source_directory": "WiFo",
+      "source_commit": "313cc09f5576bf4c49c931cd99abb0ac5082d7e1",
+      "hub_repository": "liuboxun/WiFo",
+      "hub_revision": "8168bb2fc595558a436f40d63f6cbae06a0d19e5",
+      "hub_filename": "wifo_base.pkl",
+      "weight_filename": "wifo_base.pkl",
+      "weight_sha256": "5681e6dfbe3ebd358b01510f476b18a25a6616dcb5b88a31595b288aeba22fce",
+      "weight_bytes": 86445555,
+      "hub_license": "apache-2.0",
+      "size_argument": "base"
+    },
+    "wifo2": {
+      "display_name": "WiFo-2 Base-Dense",
+      "repository": "https://github.com/PKU-PCNI/WiFo-2.git",
+      "source_directory": "WiFo-2",
+      "source_commit": "f9a9368cffb05f66716404960b89b4bcf90db7e9",
+      "hub_repository": "pku-pcni-lab/WiFo-2",
+      "hub_revision": "133910df06cb1808ed3adf3c16ca8a62a92b10fd",
+      "hub_filename": "Base-dense/model_best.pkl",
+      "weight_filename": "wifo2_base_dense.pkl",
+      "weight_sha256": "e097ba4a32511d78d244fceaba64d7e76f734bd09cd9d7c9e16c99d42c0d8a60",
+      "weight_bytes": 65915784,
+      "hub_license": "mit",
+      "size_argument": "basepro1"
+    }
+  }
+}
