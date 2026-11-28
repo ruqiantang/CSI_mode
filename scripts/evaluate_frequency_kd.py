@@ -82,11 +82,11 @@ def main() -> None:
             noisy = add_fixed_awgn(clean, fixture_seed, 20.0)
             mask = make_common_mask(tuple(clean.shape), task, fixture_seed + 10_000_019)
             selected = physical_mask(mask)
-            prediction = adapter.predict(noisy, mask, task)
+            prediction = adapter.predict(noisy.to(device), mask, task)
             if start == 0:
                 changed = noisy.clone()
                 changed[:, :, selected] = 1000
-                leak = float((adapter.predict(changed, mask, task) - prediction).abs().max())
+                leak = float((adapter.predict(changed.to(device), mask, task) - prediction).abs().max())
                 if leak != 0:
                     raise ValueError(f"student hidden-input leakage on {task}")
             for target_name, target in (("noisy_target", noisy), ("clean_target", clean)):
