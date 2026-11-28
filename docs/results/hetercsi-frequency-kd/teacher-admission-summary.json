@@ -1,0 +1,37 @@
+{
+  "protocol": "d4-validation-frequency-common-v1",
+  "scope": "teacher admission only; not a knowledge-distillation result",
+  "source_report": "runs/hetercsi_frequency_kd/teacher-admission-validation.json",
+  "teacher_admitted": true,
+  "task": "frequency",
+  "split": "validation",
+  "samples": 1000,
+  "seed": 17,
+  "batch_size": 2,
+  "noise_snr_db": 20.0,
+  "supervision_target": "clean CSI",
+  "frequency_mask": "last 16 of 32 subcarriers",
+  "normalization": "none; original physical complex CSI",
+  "nmse_reduction": "mean per-sample hidden-region power ratio",
+  "models": {
+    "full_upa": {
+      "frequency_nmse": 0.08087479794141836,
+      "frequency_nmse_db": -10.921867913685187
+    },
+    "hetercsi": {
+      "frequency_nmse": 0.03736436080274871,
+      "frequency_nmse_db": -14.27542442879605
+    }
+  },
+  "sha256": {
+    "validation_data": "8d8f2b2026f2441a31820a03d7706d0517a978eb342c7c7ed7fd2ee6db56f11b",
+    "teacher_checkpoint": "afa4adfbc81a417d87d34ea8795a95e48384cc2887fffbc193a17233485f6a2c",
+    "student_checkpoint": "b6239f53009c3be6686673f69987d5c47605b04d8be896820dfdc8d1cd96e28d"
+  },
+  "evaluation_protocol": {
+    "input": "20 dB AWGN noisy CSI with the common frequency mask",
+    "target": "clean CSI",
+    "metric_region": "masked last 16 subcarriers only",
+    "hidden_target_perturbation_max_difference": 0.0
+  }
+}

@@ -47,7 +47,15 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=17)
     parser.add_argument("--val-seed", type=int, default=10017)
     parser.add_argument("--precision", choices=("tf32", "bf16", "fp16", "fp32"), default="tf32")
-    parser.add_argument("--device", default=None)
+    parser.add_argument("--device", help="explicit CUDA device, for example cuda:0")
+    parser.add_argument(
+        "--confirm-rented-gpu", action="store_true",
+        help="explicitly authorize model execution on a rented CUDA GPU",
+    )
+    parser.add_argument(
+        "--validate-only", action="store_true",
+        help="validate arguments, configuration syntax and paths without loading data or weights",
+    )
     parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument("--max-train-samples", type=int)
     parser.add_argument("--max-val-samples", type=int)
@@ -75,6 +83,69 @@ def parse_args() -> argparse.Namespace:
     if args.lambda_kd > 0 and not args.smoke_test and not args.admission_report:
         parser.error("KD requires a passing full-validation --admission-report")
     return args
+
+
+def require_rented_cuda(args: argparse.Namespace) -> torch.device:
+    """Fail closed before any dataset, checkpoint, model or output operation."""
+    if not args.confirm_rented_gpu:
+        raise RuntimeError(
+            "refusing model execution: pass --confirm-rented-gpu on a rented GPU server"
+        )
+    if not args.device:
+        raise RuntimeError("refusing model execution: explicitly pass --device cuda:N")
+    try:
+        device = torch.device(args.device)
+    except (TypeError, ValueError, RuntimeError) as error:
+        raise RuntimeError(f"invalid --device {args.device!r}; expected cuda:N") from error
+    if device.type != "cuda" or device.index is None:
+        raise RuntimeError("CPU, MPS and unindexed CUDA devices are forbidden; use --device cuda:N")
+    if not torch.cuda.is_available():
+        raise RuntimeError("CUDA is unavailable; refusing to fall back to CPU or MPS")
+    if device.index >= torch.cuda.device_count():
+        raise RuntimeError(f"CUDA device index {device.index} is not present")
+    torch.cuda.get_device_properties(device)
+    return device
+
+
+def validate_configuration(args: argparse.Namespace) -> dict:
+    """Perform read-only local validation without opening MAT or checkpoint payloads."""
+    files = {"config": args.config, "student_init": args.student_init}
+    if not args.smoke_test:
+        files.update(train_data=args.train_data, val_data=args.val_data)
+    if args.lambda_kd > 0:
+        files["candidate_config"] = args.candidate_config
+        if args.teacher_checkpoint is not None:
+            files["teacher_checkpoint"] = args.teacher_checkpoint
+        if not args.smoke_test:
+            files["admission_report"] = args.admission_report
+    for name, path in files.items():
+        if path is None or not path.is_file():
+            raise ValueError(f"required {name} file does not exist: {path}")
+    if args.lambda_kd > 0:
+        if not args.teacher_assets.is_dir():
+            raise ValueError(f"teacher assets directory does not exist: {args.teacher_assets}")
+        specification = json.loads(args.candidate_config.read_text())["models"]["heter"]
+        if args.teacher_checkpoint is None:
+            checkpoint = (
+                args.teacher_assets / "weights" / specification["weight_filename"]
+            )
+            if not checkpoint.is_file():
+                raise ValueError(f"default teacher checkpoint does not exist: {checkpoint}")
+    ModelConfig.from_yaml(args.config)
+    if args.admission_report is not None:
+        json.loads(args.admission_report.read_text())
+    artifacts = [args.output_dir / name for name in ("run.json", "last.pt", "best.pt", "history.json")]
+    if not args.resume and any(path.exists() for path in artifacts):
+        raise ValueError("training artifacts exist; choose a new directory or --resume")
+    if args.resume and not (args.output_dir / "last.pt").is_file():
+        raise ValueError("--resume requires last.pt")
+    return {
+        "validated": True,
+        "mode": "smoke-test" if args.smoke_test else "formal-training",
+        "lambda_kd": args.lambda_kd,
+        "device": args.device,
+        "note": "configuration and paths only; no MAT data, checkpoints or models were loaded",
+    }
 
 
 def make_datasets(args: argparse.Namespace):
@@ -117,6 +188,10 @@ def verify_admission(args: argparse.Namespace, student_sha256: str) -> None:
 
 def main() -> None:
     args = parse_args()
+    if args.validate_only:
+        print(json.dumps(validate_configuration(args), indent=2, sort_keys=True))
+        return
+    device = require_rented_cuda(args)
     args.output_dir = args.output_dir.resolve()
     artifacts = [args.output_dir / name for name in ("run.json", "last.pt", "best.pt", "history.json")]
     if not args.resume and any(path.exists() for path in artifacts):
@@ -134,7 +209,6 @@ def main() -> None:
     seed_all(args.seed)
     model = UPAMAE(config)
     model.load_state_dict(payload["model"], strict=True)
-    device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
     teacher = None
     if args.lambda_kd > 0:
         specification = json.loads(args.candidate_config.read_text())["models"]["heter"]

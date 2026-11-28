@@ -1,3 +1,7 @@
+import random
+
+import numpy as np
+import pytest
 import torch
 from torch import nn
 from torch.utils.data import DataLoader
@@ -5,7 +9,10 @@ from torch.utils.data import DataLoader
 from wifo_upa.config import ModelConfig
 from wifo_upa.data import TensorCSIDataset
 from wifo_upa.evaluate import masked_nmse
-from wifo_upa.frequency_distillation import FrequencyDistillationTrainer, frequency_preflight
+from wifo_upa.frequency_distillation import (
+    FrequencyDistillationTrainer, frequency_preflight,
+    predict_frequency_with_isolated_rng,
+)
 from wifo_upa.hetercsi_teacher import (
     complex_to_hetercsi_iq, hetercsi_iq_to_complex, student_mask_to_hetercsi,
 )
@@ -29,10 +36,10 @@ def sample(batch=2):
     )
 
 
-def test_kd_loss_uses_only_masked_tokens_and_student_gradients():
+def test_kd_loss_uses_only_masked_tokens():
     torch.manual_seed(3)
     target = sample(1)
-    student = target.clone().requires_grad_(True)
+    student = target.clone()
     teacher = (target * 0.5).detach()
     mask = frequency_mask((1, 4, 8, 4, 8), 0.5)
     losses = frequency_output_kd_loss(student, teacher, target, mask, 0.1)
@@ -47,6 +54,15 @@ def test_kd_loss_uses_only_masked_tokens_and_student_gradients():
         masked_complex_nmse(visible_perturbed, target, mask), torch.zeros(()), atol=1e-7,
     )
     assert masked_complex_nmse(hidden_perturbed, target, mask) > 0
+
+
+@pytest.mark.training_integration
+def test_kd_loss_backpropagates_only_to_student():
+    target = sample(1)
+    student = target.clone().requires_grad_(True)
+    teacher = (target * 0.5).detach()
+    mask = frequency_mask((1, 4, 8, 4, 8), 0.5)
+    losses = frequency_output_kd_loss(student, teacher, target, mask, 0.1)
     losses["total"].backward()
     assert student.grad is not None and teacher.grad is None
 
@@ -81,6 +97,36 @@ class FakeTeacher:
         return torch.where(physical, torch.zeros_like(H), H).detach()
 
 
+class RandomConsumingTeacher:
+    def __init__(self):
+        self.calls = []
+
+    def predict_frequency(self, H, mask, pt=4, pf=4):
+        self.calls.append((H, mask, pt, pf))
+        random.random()
+        np.random.random()
+        torch.rand(4)
+        return H
+
+
+def test_teacher_rng_isolation_preserves_student_random_stream():
+    teacher = RandomConsumingTeacher()
+    H = torch.zeros(1, dtype=torch.complex64)
+    mask = torch.zeros(1, dtype=torch.bool)
+    with isolated_rng(991):
+        expected = (random.random(), np.random.random(), torch.rand(4))
+    with isolated_rng(991):
+        prediction = predict_frequency_with_isolated_rng(teacher, H, mask)
+        actual = (random.random(), np.random.random(), torch.rand(4))
+    assert prediction is H
+    assert len(teacher.calls) == 1
+    call = teacher.calls[0]
+    assert call[0] is H and call[1] is mask and call[2:] == (4, 4)
+    assert actual[:2] == expected[:2]
+    torch.testing.assert_close(actual[2], expected[2], rtol=0, atol=0)
+
+
+@pytest.mark.training_integration
 def test_single_batch_backward_epoch_and_checkpoint(tmp_path):
     torch.manual_seed(7)
     teacher = FakeTeacher()
@@ -142,6 +188,7 @@ def test_gt_only_control_logs_zero_kd():
     assert torch.equal(result["losses"]["total"], result["losses"]["gt"])
 
 
+@pytest.mark.training_integration
 def test_frequency_checkpoint_resume_matches_continuous_training(tmp_path):
     torch.manual_seed(17)
     continuous = FrequencyDistillationTrainer(

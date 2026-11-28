@@ -1,8 +1,10 @@
 # HeterCSI 到 Full UPA 的频域输出知识蒸馏
 
-更新日期：2026-11-28。本文只记录本轮新增的 Frequency output-level KD，不修改原始 baseline 结果。
+更新日期：2026-11-28。本文记录 Frequency output-level KD 的历史开发验收和本轮 V1 工程修复，不修改原始 baseline 结果。
 
 > 执行约束：当前仅交付代码与工程准备。禁止在当前电脑启动任何训练入口、Epoch、真实模型反向传播、真实模型推理或 GPU Preflight，也不自动下载数据集或模型权重。本文所有训练、教师准入和四任务评测命令仅供后续在租赁 GPU 服务器上经用户明确安排后执行，不得在本机直接运行。
+
+本轮 V1 只进行了代码修改和静态检查：没有执行任何新的训练、Epoch、反向传播、真实模型推理、教师准入重跑、GPU Preflight 或 pytest。下文的反向传播、单 Epoch 和 Checkpoint Resume 结果均为此前开发阶段已经发生的历史事实，不是本轮新增实验。
 
 ## 当前结论
 
@@ -15,7 +17,7 @@
 | Full UPA 原始 best，epoch 195 | 0.08087480 | -10.9222 | 172.51 s，CPU |
 | HeterCSI 公开 checkpoint-149 | 0.03736436 | -14.2760 | 24.87 s，Apple MPS |
 
-HeterCSI 相对 Full UPA 的验证 Frequency NMSE 低 53.7997%。两模型使用完全相同的样本、逐点噪声和频率掩码，HeterCSI 隐藏真值扰动最大输出差为 0。完整记录：`runs/hetercsi_frequency_kd/teacher-admission-validation.json`。耗时只反映本次 Mac 异构设备运行，不作为 GPU 推理基准。
+HeterCSI 相对 Full UPA 的验证 Frequency NMSE 低 53.7997%。两模型使用完全相同的样本、逐点噪声和频率掩码，HeterCSI 隐藏真值扰动最大输出差为 0。完整记录：`runs/hetercsi_frequency_kd/teacher-admission-validation.json`；不含逐样本数组的可追踪摘要为 `docs/results/hetercsi-frequency-kd/teacher-admission-summary.json`。耗时只反映历史 Mac 异构设备运行，不作为 GPU 推理基准。这些数值只说明教师准入，不是蒸馏效果。
 
 本次教师是已固定 SHA256 的官方公开 `bucket40 checkpoint-149`（配置记录为 200 epochs），203 个模型张量 strict-load 成功；公开包没有用于核验原始完整训练 checkpoint 的哈希，因此结论只归属于该固定公开权重，不声称它与论文最终权重完全等价。
 
@@ -41,11 +43,18 @@ HeterCSI 相对 Full UPA 的验证 Frequency NMSE 低 53.7997%。两模型使用
 - `scripts/evaluate_frequency_teacher.py`：1000 样本验证准入入口。
 - `scripts/train_frequency_kd.py`：独立继续训练、验证选 best、历史和断点续训。
 - `scripts/evaluate_frequency_kd.py`：Full/KD checkpoint 的四任务共同协议评测；最终测试需要显式 `--allow-test`。
-- `tests/test_frequency_distillation.py`：损失、位置映射、梯度、单 Batch、单 Epoch 和控制组测试。
+- `tests/test_frequency_distillation.py`：损失、位置映射、教师 RNG 隔离、梯度、单 Batch、单 Epoch 和控制组测试。
+- `tests/conftest.py`：将 backward、`train_epoch`、`optimizer.step` 测试标记为 `training_integration` 并默认跳过；只有 CUDA 可用、设置 `WIFO_CONFIRM_RENTED_GPU=1` 且传入 `--run-training-integration` 时才允许执行。
 
 原有 Full UPA 网络、位置编码、UPA Relative Position Bias、参数共享、四种任务、参数量和旧训练/评测入口均未修改。原始 checkpoint 只读，优化器重新初始化；B/C 使用同一个 inference-only 初始化文件，因此仍具有相同初始模型和相同新优化器状态。
 
 训练时先由 Full UPA 生成一次带噪输入及 Frequency mask，再将 `output["target"]` 与 `output["mask"]` 交给教师。教师适配器把 Full 的 `[T,K,Nh,Nv]` token 映射为官方 `[T,K,A]`，验证每个四天线 Patch 内掩码一致，并拒绝除“后一半频率”之外的掩码。双方输出都回到原始物理 CSI 网格后才计算损失。
+
+已直接核对固定官方源码的 `freq_masking`：D4 有 8 个频率 Patch，`mask_ratio=0.5` 时通过确定性的 `arange`、索引分解、排序和 gather 保留 `k_idx < 4`、遮挡 `k_idx >= 4`，不进入 `random_masking`，也不使用 `torch.rand`；eval 模式关闭 dropout。HeterCSI token 按 `[T,K,A]` Patch 顺序展开，与适配器的 `token_mask.flatten(1)` 一致。返回掩码的逐元素相等检查是独立断言，不用来修改或掩盖掩码。
+
+教师初始化继续使用独立 RNG 作用域；每次 `predict_frequency` 也都在 `try/finally` 中保存并恢复 Python、NumPy、Torch CPU 和全部可见 CUDA RNG 状态。因此即使教师实现消耗随机数，也不会改变学生后续 AWGN、Frequency/其他任务 Mask、Dropout 或 DataLoader 的全局随机序列。B/C 仍使用相同种子、学生初始化 checkpoint、全新且相同的优化器状态、逐 epoch DataLoader generator 种子和训练步数。
+
+正式训练及 `--smoke-test` 都必须同时传入 `--confirm-rented-gpu` 和显式 `--device cuda:N`。缺少授权、使用 CPU/MPS、未指定 CUDA 序号、CUDA 不可用或设备序号无效时，入口会在读取 MAT、读取权重、构建模型和创建输出目录之前退出，不再自动回退 CPU。`--validate-only` 只读地检查参数、YAML/JSON 与普通路径，不打开 MAT 或 checkpoint，不构建模型，也不创建输出目录。
 
 \[
 L_{GT}=\operatorname{mean}_i\frac{\|H_{student,i}-H_{GT,i}\|^2_{\Omega_i}}{\|H_{GT,i}\|^2_{\Omega_i}+\epsilon},\qquad
@@ -54,9 +63,9 @@ L_{KD}=\operatorname{mean}_i\frac{\|H_{student,i}-H_{teacher,i}\|^2_{\Omega_i}}{
 
 两项都只在被遮挡子载波计算，`epsilon=1e-12`。学生与教师接收相同的带噪输入，但 B/C 均以原始干净 CSI 为监督和归一化分母；四任务验证及 best checkpoint 选择也使用干净 CSI NMSE。B/C 均采用该可微逐样本 NMSE 形式；原始 Full 训练入口的 noisy-target masked MSE 保持不变。Checkpoint 仅以验证 Frequency NMSE 选 best，每轮同时记录 Temporal/Frequency/Random/Antenna，防止只优化总损失。当前训练记录协议为 `hetercsi-frequency-output-kd-v2`，旧 v1 断点不能误用于新监督口径。
 
-## 已完成的工程验收
+## 历史开发阶段已完成的工程验收（非本轮新增）
 
-真实 Full/HeterCSI 权重、两样本合成 D4 smoke：
+以下是此前已经发生的真实 Full/HeterCSI 权重、两样本合成 D4 smoke 记录：
 
 - 两个 checkpoint strict-load 成功，输出形状均为 `[2,16,32,4,8]`。
 - 相同带噪输入和 token mask，隐藏输入扰动差为 0。
@@ -69,7 +78,7 @@ L_{KD}=\operatorname{mean}_i\frac{\|H_{student,i}-H_{teacher,i}\|^2_{\Omega_i}}{
 
 这些合成结果只证明流程正确，不是性能实验。当前有效产物位于 `runs/hetercsi_frequency_kd/smoke-v2-lambda0.0/` 和 `smoke-v2-lambda0.1/`。开发早期 `smoke-lambda*` 使用 noisy-target v1，已被上述 clean-target v2 取代，不能用于性能或公平性结论。
 
-项目 `tests/` 全量测试结果为 257 passed、2 failed；新增 6 项蒸馏测试全部通过。两个失败可在未修改的旧代码中独立复现：`DATASET_SHAPES` 缺少 D19，以及旧 `pretrain.py` CPU 精确续训断言存在约 `1e-8` 的浮点差异。本轮未修改这些旧文件或放宽旧断言。
+项目 `tests/` 全量测试的历史结果为 257 passed、2 failed；当时新增 6 项蒸馏测试全部通过。两个失败可在未修改的旧代码中独立复现：`DATASET_SHAPES` 缺少 D19，以及旧 `pretrain.py` CPU 精确续训断言存在约 `1e-8` 的浮点差异。当时的修复和本轮 V1 均未修改这些旧文件或放宽旧断言。本轮没有重新运行这些测试。
 
 ## 复现命令
 
@@ -87,7 +96,7 @@ L_{KD}=\operatorname{mean}_i\frac{\|H_{student,i}-H_{teacher,i}\|^2_{\Omega_i}}{
   --output runs/hetercsi_frequency_kd/teacher-admission-validation-reproduced.json
 ```
 
-第一轮单种子可行性实验，B/C 只有 `lambda_kd`、教师参数和输出目录不同。若改用 CPU 短程工程检查，可将 `--device cuda:0 --precision tf32` 同时改为 `--device cpu --precision fp32`，但这不能替代正式性能实验。
+第一轮单种子可行性实验，B/C 只有 `lambda_kd`、教师参数和输出目录不同。以下命令只能在用户明确安排的租赁 GPU 服务器上执行，不支持 CPU/MPS 短程训练；`--smoke-test` 也受相同的 CUDA 授权保护。
 
 ```bash
 # B：仅真实 CSI 继续训练
@@ -98,7 +107,8 @@ L_{KD}=\operatorname{mean}_i\frac{\|H_{student,i}-H_{teacher,i}\|^2_{\Omega_i}}{
   --output-dir runs/hetercsi_frequency_kd/seed17/lambda0.0 \
   --lambda-kd 0 --epochs 5 --batch-size 128 --eval-batch-size 128 \
   --lr 1e-5 --weight-decay 0.05 --warmup-epochs 0 --grad-clip 1.0 \
-  --seed 17 --val-seed 10017 --precision tf32 --device cuda:0
+  --seed 17 --val-seed 10017 --precision tf32 --device cuda:0 \
+  --confirm-rented-gpu
 
 # C：真实 CSI + HeterCSI output KD，先做 lambda=0.1 短程实验
 .venv/bin/python -u scripts/train_frequency_kd.py \
@@ -112,7 +122,8 @@ L_{KD}=\operatorname{mean}_i\frac{\|H_{student,i}-H_{teacher,i}\|^2_{\Omega_i}}{
   --admission-report runs/hetercsi_frequency_kd/teacher-admission-validation.json \
   --epochs 5 --batch-size 128 --eval-batch-size 128 \
   --lr 1e-5 --weight-decay 0.05 --warmup-epochs 0 --grad-clip 1.0 \
-  --seed 17 --val-seed 10017 --precision tf32 --device cuda:0
+  --seed 17 --val-seed 10017 --precision tf32 --device cuda:0 \
+  --confirm-rented-gpu
 ```
 
 断点续训使用完全相同的命令并增加 `--resume`，总轮数不变。正式 KD 入口会核验准入报告的数据与初始化权重 SHA256，避免绕过教师准入。

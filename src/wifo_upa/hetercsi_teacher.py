@@ -144,9 +144,15 @@ class HeterCSIFrequencyTeacher(nn.Module):
         lengths = torch.full((B,), 256, dtype=torch.long, device=self.device)
         sizes = torch.tensor([16, 32, 32], device=self.device).unsqueeze(1).expand(3, B)
         with patch.object(pdb, "set_trace", lambda: None):
+            # The pinned official freq_masking branch is deterministic: with D4's
+            # eight frequency patches and ratio 0.5 it keeps k_idx < 4 and masks
+            # k_idx >= 4 using arange/sort/gather only. tokens are packed in
+            # [T,K,A] patch order, exactly matching token_mask.flatten(1).
+            # Eval mode disables dropout; random_masking is not on this branch.
             _, prediction, returned = self.model(
                 tokens, lengths, sizes, mask_ratio=0.5, mask_strategy="freq"
             )
+        # This is an independent alignment assertion, not a mask repair step.
         if not torch.equal(returned.bool(), token_mask.flatten(1)):
             raise ValueError("HeterCSI used a different physical frequency mask")
         output_iq = unpack_candidate(prediction, tuple(iq.shape)).float()

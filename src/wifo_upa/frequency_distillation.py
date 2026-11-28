@@ -16,7 +16,23 @@ from .evaluate import (
 )
 from .hetercsi_teacher import HeterCSIFrequencyTeacher
 from .kd_loss import frequency_output_kd_loss
+from .runtime import capture_rng_state, restore_rng_state
 from .train import Trainer
+
+
+def predict_frequency_with_isolated_rng(
+    teacher: HeterCSIFrequencyTeacher,
+    noisy_H: torch.Tensor,
+    student_token_mask: torch.Tensor,
+    pt: int = 4,
+    pf: int = 4,
+) -> torch.Tensor:
+    """Prevent any teacher-side RNG consumption from changing B/C student streams."""
+    state = capture_rng_state()
+    try:
+        return teacher.predict_frequency(noisy_H, student_token_mask, pt, pf)
+    finally:
+        restore_rng_state(state)
 
 
 class FrequencyDistillationTrainer(Trainer):
@@ -47,7 +63,8 @@ class FrequencyDistillationTrainer(Trainer):
         teacher_prediction = None
         if self.teacher is not None:
             self.teacher.model.eval()
-            teacher_prediction = self.teacher.predict_frequency(
+            teacher_prediction = predict_frequency_with_isolated_rng(
+                self.teacher,
                 output["target"], output["mask"],
                 self.model.config.pt, self.model.config.pf,
             )
@@ -231,8 +248,9 @@ def frequency_preflight(
             noisy.shape[3], noisy.shape[4],
         ).repeat_interleave(4, dim=1).repeat_interleave(4, dim=2)
         changed = torch.where(physical, noisy * 0 + 100, noisy)
-        alternative = trainer.teacher.predict_frequency(
-            changed, mask, trainer.model.config.pt, trainer.model.config.pf
+        alternative = predict_frequency_with_isolated_rng(
+            trainer.teacher, changed, mask,
+            trainer.model.config.pt, trainer.model.config.pf,
         )
         leak = float((alternative - teacher).abs().max().cpu())
         if leak != 0:
