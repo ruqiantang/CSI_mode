@@ -19,6 +19,8 @@
 
 HeterCSI 相对 Full UPA 的验证 Frequency NMSE 低 53.7997%。两模型使用完全相同的样本、逐点噪声和频率掩码，HeterCSI 隐藏真值扰动最大输出差为 0。完整记录：`runs/hetercsi_frequency_kd/teacher-admission-validation.json`；不含逐样本数组的可追踪摘要为 `docs/results/hetercsi-frequency-kd/teacher-admission-summary.json`。耗时只反映历史 Mac 异构设备运行，不作为 GPU 推理基准。这些数值只说明教师准入，不是蒸馏效果。
 
+租赁 GPU 服务器部署时默认使用 Git 追踪摘要作为 `--admission-report`，不依赖摘要中 `source_report` 指向的历史文件。原始完整 JSON 可继续只保留在本地 `runs/`，无需上传逐样本大 JSON 或模型权重；摘要记录的数值与哈希保持不变。正式入口会分别计算实际验证集、学生初始化和教师权重 SHA256，教师权重还需同时匹配候选配置，任一不一致均拒绝训练。`--validate-only` 只检查报告结构与准入条件，不计算这些大型文件哈希。
+
 本次教师是已固定 SHA256 的官方公开 `bucket40 checkpoint-149`（配置记录为 200 epochs），203 个模型张量 strict-load 成功；公开包没有用于核验原始完整训练 checkpoint 的哈希，因此结论只归属于该固定公开权重，不声称它与论文最终权重完全等价。
 
 历史 2000 样本最终测试中的 0.08664508（Full）和 0.04057799（HeterCSI）没有用于准入、选权重或调参。
@@ -119,7 +121,7 @@ L_{KD}=\operatorname{mean}_i\frac{\|H_{student,i}-H_{teacher,i}\|^2_{\Omega_i}}{
   --lambda-kd 0.1 \
   --teacher-assets runs/d4-public-candidates-deploy-v2/assets \
   --teacher-checkpoint runs/d4-public-candidates-deploy-v2/assets/weights/heter_inference.pth \
-  --admission-report runs/hetercsi_frequency_kd/teacher-admission-validation.json \
+  --admission-report docs/results/hetercsi-frequency-kd/teacher-admission-summary.json \
   --epochs 5 --batch-size 128 --eval-batch-size 128 \
   --lr 1e-5 --weight-decay 0.05 --warmup-epochs 0 --grad-clip 1.0 \
   --seed 17 --val-seed 10017 --precision tf32 --device cuda:0 \

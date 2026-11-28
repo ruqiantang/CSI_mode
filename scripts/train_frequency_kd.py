@@ -6,6 +6,7 @@ import argparse
 import json
 import math
 from pathlib import Path
+import re
 import sys
 
 import torch
@@ -133,7 +134,7 @@ def validate_configuration(args: argparse.Namespace) -> dict:
                 raise ValueError(f"default teacher checkpoint does not exist: {checkpoint}")
     ModelConfig.from_yaml(args.config)
     if args.admission_report is not None:
-        json.loads(args.admission_report.read_text())
+        normalize_admission_report(json.loads(args.admission_report.read_text()))
     artifacts = [args.output_dir / name for name in ("run.json", "last.pt", "best.pt", "history.json")]
     if not args.resume and any(path.exists() for path in artifacts):
         raise ValueError("training artifacts exist; choose a new directory or --resume")
@@ -162,28 +163,126 @@ def make_datasets(args: argparse.Namespace):
     return train, val
 
 
+def _admission_field(mapping: dict, key: str, path: str):
+    if key not in mapping:
+        raise ValueError(f"admission report is missing {path}{key}")
+    return mapping[key]
+
+
+def _admission_mapping(mapping: dict, key: str, path: str) -> dict:
+    value = _admission_field(mapping, key, path)
+    if not isinstance(value, dict):
+        raise ValueError(f"admission report field {path}{key} must be an object")
+    return value
+
+
+def normalize_admission_report(report: dict) -> dict:
+    """Normalize and fully validate the original and tracked summary formats."""
+    if not isinstance(report, dict):
+        raise ValueError("admission report must be a JSON object")
+    models = _admission_mapping(report, "models", "")
+    full_upa = _admission_mapping(models, "full_upa", "models.")
+    hetercsi = _admission_mapping(models, "hetercsi", "models.")
+    if "sha256" in report:
+        hashes = _admission_mapping(report, "sha256", "")
+        validation_sha = _admission_field(hashes, "validation_data", "sha256.")
+        student_sha = _admission_field(hashes, "student_checkpoint", "sha256.")
+        teacher_sha = _admission_field(hashes, "teacher_checkpoint", "sha256.")
+        full_nmse = _admission_field(full_upa, "frequency_nmse", "models.full_upa.")
+        teacher_nmse = _admission_field(hetercsi, "frequency_nmse", "models.hetercsi.")
+        frequency_mask = _admission_field(report, "frequency_mask", "")
+        supervision_target = _admission_field(report, "supervision_target", "")
+    else:
+        teacher_checkpoint = _admission_mapping(report, "teacher_checkpoint", "")
+        full_metrics = _admission_mapping(full_upa, "clean_target", "models.full_upa.")
+        teacher_metrics = _admission_mapping(hetercsi, "clean_target", "models.hetercsi.")
+        validation_sha = _admission_field(report, "input_sha256", "")
+        student_sha = _admission_field(report, "student_checkpoint_sha256", "")
+        teacher_sha = _admission_field(
+            teacher_checkpoint, "inference_checkpoint_sha256", "teacher_checkpoint."
+        )
+        full_nmse = _admission_field(full_metrics, "nmse", "models.full_upa.clean_target.")
+        teacher_nmse = _admission_field(
+            teacher_metrics, "nmse", "models.hetercsi.clean_target."
+        )
+        frequency_mask = _admission_field(report, "mask", "")
+        # The original format identifies its target structurally through clean_target.
+        supervision_target = "clean CSI"
+    normalized = {
+        "protocol": _admission_field(report, "protocol", ""),
+        "split": _admission_field(report, "split", ""),
+        "task": _admission_field(report, "task", ""),
+        "samples": _admission_field(report, "samples", ""),
+        "noise_snr_db": _admission_field(report, "noise_snr_db", ""),
+        "supervision_target": supervision_target,
+        "frequency_mask": frequency_mask,
+        "validation_data_sha256": validation_sha,
+        "student_checkpoint_sha256": student_sha,
+        "teacher_checkpoint_sha256": teacher_sha,
+        "full_frequency_nmse": full_nmse,
+        "teacher_frequency_nmse": teacher_nmse,
+        "teacher_admitted": _admission_field(report, "teacher_admitted", ""),
+    }
+    expected = {
+        "protocol": "d4-validation-frequency-common-v1",
+        "split": "validation",
+        "task": "frequency",
+        "supervision_target": "clean CSI",
+        "frequency_mask": "last 16 of 32 subcarriers",
+    }
+    for key, expected_value in expected.items():
+        if normalized[key] != expected_value:
+            raise ValueError(
+                f"admission report {key} must be {expected_value!r}, got {normalized[key]!r}"
+            )
+    if type(normalized["samples"]) is not int or normalized["samples"] != 1000:
+        raise ValueError("admission report samples must be integer 1000")
+    noise = normalized["noise_snr_db"]
+    if isinstance(noise, bool) or not isinstance(noise, (int, float)) or noise != 20.0:
+        raise ValueError("admission report noise_snr_db must be numeric 20.0")
+    if normalized["teacher_admitted"] is not True:
+        raise ValueError("admission report teacher_admitted must be true")
+    for key in (
+        "validation_data_sha256", "student_checkpoint_sha256", "teacher_checkpoint_sha256"
+    ):
+        value = normalized[key]
+        if not isinstance(value, str) or re.fullmatch(r"[0-9a-f]{64}", value) is None:
+            raise ValueError(f"admission report {key} must be a lowercase SHA256 digest")
+    for key in ("full_frequency_nmse", "teacher_frequency_nmse"):
+        value = normalized[key]
+        if (
+            isinstance(value, bool) or not isinstance(value, (int, float))
+            or not math.isfinite(value) or value < 0
+        ):
+            raise ValueError(f"admission report {key} must be finite and non-negative")
+        normalized[key] = float(value)
+    if normalized["teacher_frequency_nmse"] >= normalized["full_frequency_nmse"]:
+        raise ValueError("teacher admission requires HeterCSI NMSE below Full UPA NMSE")
+    return normalized
+
+
 def verify_admission(args: argparse.Namespace, student_sha256: str) -> None:
     if args.lambda_kd == 0 or args.smoke_test:
         return
     report = json.loads(args.admission_report.read_text())
+    normalized = normalize_admission_report(report)
     specification = json.loads(args.candidate_config.read_text())["models"]["heter"]
-    models = report.get("models", {})
-    full_nmse = models.get("full_upa", {}).get("clean_target", {}).get("nmse")
-    teacher_nmse = models.get("hetercsi", {}).get("clean_target", {}).get("nmse")
-    checks = (
-        report.get("teacher_admitted") is True,
-        report.get("protocol") == "d4-validation-frequency-common-v1",
-        report.get("split") == "validation",
-        report.get("noise_snr_db") == 20.0,
-        report.get("samples") == 1000,
-        report.get("input_sha256") == file_sha256(args.val_data),
-        report.get("student_checkpoint_sha256") == student_sha256,
-        report.get("teacher_checkpoint", {}).get("inference_checkpoint_sha256")
-        == specification["weight_sha256"],
-        full_nmse is not None and teacher_nmse is not None and teacher_nmse < full_nmse,
-    )
-    if not all(checks):
-        raise ValueError("teacher admission is absent or belongs to different data/student weights")
+    teacher_checkpoint = args.teacher_checkpoint
+    if teacher_checkpoint is None:
+        teacher_checkpoint = args.teacher_assets / "weights" / specification["weight_filename"]
+    actual_validation_sha = file_sha256(args.val_data)
+    actual_teacher_sha = file_sha256(teacher_checkpoint)
+    mismatches = []
+    if normalized["validation_data_sha256"] != actual_validation_sha:
+        mismatches.append("validation data/report")
+    if normalized["student_checkpoint_sha256"] != student_sha256:
+        mismatches.append("student checkpoint/report")
+    if normalized["teacher_checkpoint_sha256"] != actual_teacher_sha:
+        mismatches.append("teacher checkpoint/report")
+    if actual_teacher_sha != specification["weight_sha256"]:
+        mismatches.append("teacher checkpoint/candidate config")
+    if mismatches:
+        raise ValueError("teacher admission SHA256 mismatch: " + ", ".join(mismatches))
 
 
 def main() -> None:
