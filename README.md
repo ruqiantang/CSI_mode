@@ -76,6 +76,9 @@ The proposed model is feasible as a first research prototype:
 - `docs/formal-pilot.md`: official D4 train/validation to held-out D17 pilot.
 - `docs/ablation-campaign.md`: reduced six-variant, three-seed ablation on
   official D1 and D4 data.
+- `docs/results/d4-public-candidates-20261112/`: complete 2,000-sample D4
+  frozen-inference artifacts for Adaptive 3D-RoPE and HeterCSI, including the
+  combined Full / WiFo / WiFo-2 / Adaptive 3D-RoPE / HeterCSI result table.
 
 ## Quick Verification
 

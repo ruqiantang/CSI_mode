@@ -1,0 +1,6 @@
+Initialized CSIModelMAE with rope_mode=adaptive, controller_mode=compact, encoder_pe=None, decoder_pe=None
+rope temporal 8/8: noisy=0.02661309 clean=0.01712942
+rope frequency 8/8: noisy=0.03617725 clean=0.02643958
+rope random_block 8/8: noisy=0.04573010 clean=0.03619277
+rope spatial_group 8/8: noisy=1.63406560 clean=1.64013480
+COMPLETE rope: /root/autodl-tmp/d4-public-20261112-1714/results-run02/rope-smoke.json

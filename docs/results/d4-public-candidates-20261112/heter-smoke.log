@@ -1,0 +1,6 @@
+model initialized
+heter temporal 8/8: noisy=0.03048309 clean=0.02103626
+heter frequency 8/8: noisy=0.03367089 clean=0.02379821
+heter random_block 8/8: noisy=0.03966085 clean=0.03010615
+heter spatial_group 8/8: noisy=1.30304193 clean=1.30569194
+COMPLETE heter: /root/autodl-tmp/d4-public-20261112-1714/results-run02/heter-smoke.json

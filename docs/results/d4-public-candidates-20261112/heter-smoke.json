@@ -1,0 +1,203 @@
+{
+  "protocol": "d4-official-aligned-v2",
+  "mode": "smoke",
+  "complete": true,
+  "split": "validation",
+  "samples": 8,
+  "sample_indices": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "model": "heter",
+  "input": "/root/autodl-tmp/d4-public-20261112-1714/d4-public-candidates-deploy/data/validation-smoke.npz",
+  "input_sha256": "f4ebee4357564a7e333420771b7b4a8101ce2e61cb8815afa9341f846defb0b3",
+  "config_sha256": "0474091b92ee36c209f81461a4013f8febac60f620cdd33fcde2395502ee6e71",
+  "reference_report_sha256": "fc6ed6817538fde732f65707097bc1813155e401121a1c92295cf7bedc916f09",
+  "common_protocol_sha256": "8aeba6f9c86cd4bdd59a0415285906aff70ab94c8799f5b4852aa55602c56305",
+  "batch_size": 2,
+  "seed": 17,
+  "noise_snr_db": 20.0,
+  "precision": "fp32",
+  "normalization": "unchanged source D4; no target-derived rescaling",
+  "nmse_reduction": "mean_of_per_sample_masked_power_ratios",
+  "target_columns": [
+    "noisy_target",
+    "clean_target"
+  ],
+  "all_target_columns_use_noisy_input": true,
+  "device": "cuda",
+  "torch_version": "2.8.0+cu128",
+  "gpu": "NVIDIA RTX 6000D",
+  "created_at_beijing": "2026-11-12T17:28:26.688099+08:00",
+  "no_training": true,
+  "tasks": {
+    "temporal": {
+      "samples": 8,
+      "actual_mask_ratio": 0.5,
+      "hidden_target_perturbation_max_difference": 0.0,
+      "native_half_axis_mask": true,
+      "common_mask_extension": false,
+      "wall_seconds": 0.41975106857717037,
+      "nmse_noisy_target": 0.030483088339678943,
+      "nmse_db_noisy_target": -15.159410353332444,
+      "per_sample_nmse_noisy_target": [
+        0.04697320982813835,
+        0.02552706003189087,
+        0.0182467270642519,
+        0.07165943831205368,
+        0.014916847459971905,
+        0.018383359536528587,
+        0.03410065174102783,
+        0.01405741274356842
+      ],
+      "nmse_clean_target": 0.021036259189713746,
+      "nmse_db_clean_target": -16.77031486842751,
+      "per_sample_nmse_clean_target": [
+        0.03899476304650307,
+        0.015472061932086945,
+        0.008371361531317234,
+        0.06256403774023056,
+        0.004518755245953798,
+        0.008969100192189217,
+        0.02502431906759739,
+        0.00437567476183176
+      ]
+    },
+    "frequency": {
+      "samples": 8,
+      "actual_mask_ratio": 0.5,
+      "hidden_target_perturbation_max_difference": 0.0,
+      "native_half_axis_mask": true,
+      "common_mask_extension": false,
+      "wall_seconds": 0.1141611635684967,
+      "nmse_noisy_target": 0.033670887467451394,
+      "nmse_db_noisy_target": -14.72745436711476,
+      "per_sample_nmse_noisy_target": [
+        0.012338366359472275,
+        0.033568594604730606,
+        0.014193295501172543,
+        0.0889773964881897,
+        0.031234491616487503,
+        0.014294872991740704,
+        0.06321600079536438,
+        0.011544081382453442
+      ],
+      "nmse_clean_target": 0.023798212831025012,
+      "nmse_db_clean_target": -16.234556558328496,
+      "per_sample_nmse_clean_target": [
+        0.0025190995074808598,
+        0.020435122773051262,
+        0.004327850416302681,
+        0.08011060953140259,
+        0.022740526124835014,
+        0.004827892407774925,
+        0.053503863513469696,
+        0.0019207383738830686
+      ]
+    },
+    "random_block": {
+      "samples": 8,
+      "actual_mask_ratio": 0.8515625,
+      "hidden_target_perturbation_max_difference": 0.0,
+      "native_half_axis_mask": false,
+      "common_mask_extension": true,
+      "wall_seconds": 0.08099672012031078,
+      "nmse_noisy_target": 0.03966084634885192,
+      "nmse_db_noisy_target": -14.016380223366093,
+      "per_sample_nmse_noisy_target": [
+        0.019035665318369865,
+        0.027943026274442673,
+        0.019830193370580673,
+        0.1372298300266266,
+        0.020714696496725082,
+        0.017199568450450897,
+        0.06216428428888321,
+        0.013169506564736366
+      ],
+      "nmse_clean_target": 0.030106149206403643,
+      "nmse_db_clean_target": -15.213447903311437,
+      "per_sample_nmse_clean_target": [
+        0.009028508327901363,
+        0.01823127642273903,
+        0.009986329823732376,
+        0.12925860285758972,
+        0.0110764279961586,
+        0.007488722447305918,
+        0.05245435610413551,
+        0.003324969671666622
+      ]
+    },
+    "spatial_group": {
+      "samples": 8,
+      "actual_mask_ratio": 0.25,
+      "hidden_target_perturbation_max_difference": 0.0,
+      "native_half_axis_mask": false,
+      "common_mask_extension": true,
+      "wall_seconds": 0.0491035170853138,
+      "nmse_noisy_target": 1.303041934967041,
+      "nmse_db_noisy_target": 1.1495839255965066,
+      "per_sample_nmse_noisy_target": [
+        1.4499506950378418,
+        1.6068867444992065,
+        1.6012667417526245,
+        0.8912426233291626,
+        1.2111762762069702,
+        1.593522071838379,
+        1.2509007453918457,
+        0.8193895816802979
+      ],
+      "nmse_clean_target": 1.305691935122013,
+      "nmse_db_clean_target": 1.158407216108449,
+      "per_sample_nmse_clean_target": [
+        1.4542994499206543,
+        1.612321138381958,
+        1.6050184965133667,
+        0.8889395594596863,
+        1.2137393951416016,
+        1.6008104085922241,
+        1.2530009746551514,
+        0.8174060583114624
+      ]
+    }
+  },
+  "progress": {
+    "stage": "complete"
+  },
+  "evaluation_code_sha256": "6d4dcb0a6821cd401e4cca977fd56abfbcedf97ef8aeb1616d37763e3b672339",
+  "adapter_code_sha256": "b794e0b26d5104135acc532fc74c0c6001a5d6a3c8e948695d792e4f2c1ffab9",
+  "noise_fixture_source": "frozen audited validation bytes",
+  "validation_fixture_sha256": "44748775b1e7efa46a37601de1d705fb42c56021142568869815ef2db639f18a",
+  "checkpoint": {
+    "name": "HeterCSI",
+    "source_commit": "8fb833d386ccb8b901c3ec4107a389ad4e95be65",
+    "source_weight_url": "https://huggingface.co/Chenyu8998/HeterCSI/resolve/13ac80fa82572b355b1110c4cd279657fbcd9e14/bucket_40dataset_512batch/checkpoint-149.pth",
+    "inference_checkpoint_sha256": "afa4adfbc81a417d87d34ea8795a95e48384cc2887fffbc193a17233485f6a2c",
+    "checkpoint_version": "bucket40 epoch149; args epochs200; final-paper equivalence unresolved",
+    "checkpoint_epoch": 149,
+    "strict_load": true,
+    "original_model_tensor_records_verified": 203,
+    "original_full_training_checkpoint_sha256_verified": false,
+    "parameters": 69874048,
+    "no_training": true,
+    "calibration_frozen": false,
+    "unseen_D4_zero_shot_verified": false,
+    "antenna_task": "additional common-mask evaluation; not a published native benchmark"
+  },
+  "fixture_sha256": "fe2d5d80c9fe71882fb0a84cebae94a73ca7414a6b98cd4521ab62f078d5c7da",
+  "physical_fixture_sha256": "dea89441710c47b14aa8386f3659a9f942bdc118d14e974baf8edfea07cf6241",
+  "smoke_reference_check": {
+    "passed": true,
+    "max_per_sample_nmse_absolute_difference": 1.5497207641601562e-06,
+    "rtol": 0.0005,
+    "atol": 3e-05
+  },
+  "completed_at_beijing": "2026-11-12T17:28:29.364233+08:00",
+  "wall_seconds": 0.8854105100035667,
+  "cuda_peak_allocated_bytes": 350938112
+}
