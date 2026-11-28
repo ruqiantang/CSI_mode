@@ -1,14 +1,14 @@
 # HeterCSI 到 Full UPA 的频域输出知识蒸馏
 
-更新日期：2026-11-28。本文记录 Frequency output-level KD 的历史开发验收和本轮 V1 工程修复，不修改原始 baseline 结果。
+更新日期：2026-11-28。本文记录 Frequency output-level KD 的历史开发验收、V1 工程修复，以及用户明确授权后在租赁 GPU 服务器上完成的正式实验；不修改原始 baseline 结果。
 
-> 执行约束：当前仅交付代码与工程准备。禁止在当前电脑启动任何训练入口、Epoch、真实模型反向传播、真实模型推理或 GPU Preflight，也不自动下载数据集或模型权重。本文所有训练、教师准入和四任务评测命令仅供后续在租赁 GPU 服务器上经用户明确安排后执行，不得在本机直接运行。
+> 执行约束：本地电脑始终只用于代码修改和静态检查，未启动训练入口、Epoch、真实模型反向传播、真实模型推理或 GPU Preflight，也未自动下载数据集或模型权重。正式训练、准入复现和四任务评测均是在用户明确授权后于租赁 GPU 服务器执行。本文命令只能在用户明确安排的租赁 GPU 服务器上运行，不得在本机直接运行。
 
-本轮 V1 只进行了代码修改和静态检查：没有执行任何新的训练、Epoch、反向传播、真实模型推理、教师准入重跑、GPU Preflight 或 pytest。下文的反向传播、单 Epoch 和 Checkpoint Resume 结果均为此前开发阶段已经发生的历史事实，不是本轮新增实验。
+此前 V1 工程修复阶段只进行了代码修改和静态检查，没有执行新的训练、Epoch、反向传播、真实模型推理、教师准入重跑、GPU Preflight 或 pytest。下文的反向传播、单 Epoch 和 Checkpoint Resume 结果均为更早开发阶段已经发生的历史事实；正式性能结果单独列在“正式实验结果与分析”中，不与工程 Smoke Test 混写。
 
 ## 当前结论
 
-教师准入已通过，但正式 B/C 继续训练尚未运行：当前工作区没有原始 D4 `X_train.mat`，不能用验证集训练，也不能用 HeterCSI 发布的另一份 D4 实现代替。因而目前不能回答蒸馏是否改善 Frequency、最佳 `lambda_kd`、是否损害几何任务，也不能据此建议开始特征级蒸馏。
+教师准入和正式 B/C 公平实验均已完成。只用 seed 17 的验证集从 `{0.05, 0.1, 0.2, 0.5}` 中选择出最佳 `lambda_kd=0.5`，随后以 seeds `{17, 42, 73}` 完成 B/C 三种子实验；最终测试未用于选参或调参。相对只使用真实 CSI 继续训练的 B，C 在最终测试上的 Frequency NMSE 平均改善 3.2680%，Random 改善 0.4274%，Temporal 基本持平（改善 0.0059%），但 Antenna 退化 0.5526%。因此 HeterCSI 确实提供了有效频域知识，同时存在轻微空间任务权衡，不能声称四任务全部提升。完整数值见 `docs/results/hetercsi-frequency-kd/frequency-kd-v1-results.json`。
 
 在同一 1000 样本正式验证协议下，20 dB 加噪输入、干净 CSI 目标、只在后 16 个子载波计算 NMSE：
 
@@ -23,7 +23,7 @@ HeterCSI 相对 Full UPA 的验证 Frequency NMSE 低 53.7997%。两模型使用
 
 本次教师是已固定 SHA256 的官方公开 `bucket40 checkpoint-149`（配置记录为 200 epochs），203 个模型张量 strict-load 成功；公开包没有用于核验原始完整训练 checkpoint 的哈希，因此结论只归属于该固定公开权重，不声称它与论文最终权重完全等价。
 
-历史 2000 样本最终测试中的 0.08664508（Full）和 0.04057799（HeterCSI）没有用于准入、选权重或调参。
+历史 2000 样本最终测试中的 0.08664508（Full）和 0.04057799（HeterCSI）没有用于准入、选权重或调参。本次统一协议重新评测精确复现了 Full UPA 的历史四任务结果；最终测试仍未用于选择 `lambda_kd` 或 checkpoint。
 
 ## 数据与重叠审计
 
@@ -84,7 +84,7 @@ L_{KD}=\operatorname{mean}_i\frac{\|H_{student,i}-H_{teacher,i}\|^2_{\Omega_i}}{
 
 ## 复现命令
 
-以下路径均相对仓库根目录。先将原始 9000 样本 D4 训练文件放到 `data/public/D4/X_train.mat`；不要用 `X_test.mat` 训练。当前该文件缺失，因此 B/C 命令是数据与 CUDA 环境就绪后的直接运行命令。
+以下路径均相对仓库根目录。先将原始 9000 样本 D4 训练文件放到 `data/public/D4/X_train.mat`；不要用 `X_test.mat` 训练。以下是已执行实验的复现命令，要求数据、固定 checkpoint 和 CUDA 环境就绪。
 
 教师准入（正式运行时已用等价固定协议生成当前报告）：
 
@@ -98,7 +98,7 @@ L_{KD}=\operatorname{mean}_i\frac{\|H_{student,i}-H_{teacher,i}\|^2_{\Omega_i}}{
   --output runs/hetercsi_frequency_kd/teacher-admission-validation-reproduced.json
 ```
 
-第一轮单种子可行性实验，B/C 只有 `lambda_kd`、教师参数和输出目录不同。以下命令只能在用户明确安排的租赁 GPU 服务器上执行，不支持 CPU/MPS 短程训练；`--smoke-test` 也受相同的 CUDA 授权保护。
+以下命令复现 seed 17 的最终 B/C 设置，两组只有 `lambda_kd`、教师参数和输出目录不同；其他种子将 `--seed 17` 改为 42 或 73，并分别使用独立输出目录。命令只能在用户明确安排的租赁 GPU 服务器上执行，不支持 CPU/MPS 短程训练；`--smoke-test` 也受相同的 CUDA 授权保护。
 
 ```bash
 # B：仅真实 CSI 继续训练
@@ -112,13 +112,13 @@ L_{KD}=\operatorname{mean}_i\frac{\|H_{student,i}-H_{teacher,i}\|^2_{\Omega_i}}{
   --seed 17 --val-seed 10017 --precision tf32 --device cuda:0 \
   --confirm-rented-gpu
 
-# C：真实 CSI + HeterCSI output KD，先做 lambda=0.1 短程实验
+# C：真实 CSI + HeterCSI output KD，使用验证集选出的 lambda=0.5
 .venv/bin/python -u scripts/train_frequency_kd.py \
   --config configs/full_base_geometry.yaml \
   --student-init runs/d4-full-base-seed17-backup/best-inference.pt \
   --train-data data/public/D4/X_train.mat --val-data data/public/D4/X_test.mat \
-  --output-dir runs/hetercsi_frequency_kd/seed17/lambda0.1 \
-  --lambda-kd 0.1 \
+  --output-dir runs/hetercsi_frequency_kd/seed17/lambda0.5 \
+  --lambda-kd 0.5 \
   --teacher-assets runs/d4-public-candidates-deploy-v2/assets \
   --teacher-checkpoint runs/d4-public-candidates-deploy-v2/assets/weights/heter_inference.pth \
   --admission-report docs/results/hetercsi-frequency-kd/teacher-admission-summary.json \
@@ -134,24 +134,72 @@ L_{KD}=\operatorname{mean}_i\frac{\|H_{student,i}-H_{teacher,i}\|^2_{\Omega_i}}{
 
 ```bash
 .venv/bin/python -u scripts/evaluate_frequency_kd.py \
-  --checkpoint runs/hetercsi_frequency_kd/seed17/lambda0.1/best.pt \
+  --checkpoint runs/hetercsi_frequency_kd/seed17/lambda0.5/best.pt \
   --input data/public/D4/X_test.mat --split validation \
   --device cuda:0 --batch-size 2 \
-  --output runs/hetercsi_frequency_kd/seed17/lambda0.1/validation-four-task.json
+  --output runs/hetercsi_frequency_kd/seed17/lambda0.5/validation-four-task.json
 ```
 
 只有冻结最佳 `lambda_kd` 和 checkpoint 后，才把输入换成原始 `X_val.mat` 并使用 `--split test --allow-test`。最终报告应包含 A/B/C 的 Temporal、Frequency、Random、Antenna 四任务 clean-target NMSE，同时记录 noisy-target、参数量、训练/推理耗时、CUDA 峰值显存和最佳验证轮次。
 
-若 0.1 短程实验正常且值得继续，再按相同协议比较 `{0.05,0.1,0.2,0.5}`；每组都必须配同训练步数的 B，或在完全相同设置下复用同一个 B。第一轮一个种子有提升后再做三个种子，不能通过最终测试挑选权重。
+本次已按相同协议比较 `{0.05,0.1,0.2,0.5}`，并复用相同设置和训练步数的 B；只用 seed 17 验证集选出 0.5 后，再完成三个种子的 B/C。最终测试没有参与权重选择。结果对应代码提交为 `814ecb3d5859b667b52a464d1ee2da34248a8092`。
 
-## 实验结果与分析状态
+## 正式实验结果与分析
+
+### 公平性与选参协议
+
+A 为原始 Full UPA，B 为仅真实 CSI 继续训练，C 为真实 CSI 加 HeterCSI output KD。B/C 使用完全相同的学生初始化 checkpoint、9000 个训练样本、5 epochs、batch size 128、每轮 71 次更新、学习率 `1e-5`、weight decay 0.05、TF32、优化器初始状态和随机种子。每个 seed 的 B/C preflight GT 逐值一致，教师保持 frozen/eval 且梯度为空，相同掩码和防泄漏检查均通过。三种子最佳 epoch 分别为 B：3/4/4，C：5/1/4；参数量均为 21,326,720。
+
+训练集、验证集和最终测试集分别为 `X_train.mat` 9000、`X_test.mat` 1000、`X_val.mat` 2000 个样本。训练时以 `val_seed=10017` 的验证 Frequency clean-target NMSE 选择 best checkpoint。最终 A/B/C 对比使用 `d4-official-aligned-v2`：batch size 2、seed 17、20 dB AWGN、干净 CSI 目标，逐样本隐藏区域复数误差能量比在线性域取均值。B/C 表中为 seeds 17、42、73 的均值；样本标准差、每个 seed 的原始值和 noisy-target NMSE 均保存在结果摘要中。
+
+### lambda 选择（仅 seed 17 验证集）
+
+| lambda_kd | 最佳 epoch | best checkpoint 的验证 Frequency NMSE |
+|---:|---:|---:|
+| 0（B） | 3 | 0.0808869026 |
+| 0.05 | 3 | 0.0803785200 |
+| 0.1 | 3 | 0.0799468283 |
+| 0.2 | 2 | 0.0792587675 |
+| **0.5（C）** | **5** | **0.0779684700** |
+
+因此在既定候选中选择 `lambda_kd=0.5`。这不是最终测试集调参结果，也不排除候选范围外存在更优权重。
+
+### 统一验证集四任务结果（1000 样本）
 
 | 模型 | Temporal | Frequency | Random | Antenna |
 |---|---:|---:|---:|---:|
-| Full UPA 原始，最终测试历史值 | 0.02735188 | 0.08664508 | 0.11797478 | 0.14291645 |
-| Full UPA 继续训练 B | 待正式训练 | 待正式训练 | 待正式训练 | 待正式训练 |
-| Full UPA + HeterCSI KD C | 待正式训练 | 待正式训练 | 待正式训练 | 待正式训练 |
+| A：Full UPA 原始 | 0.0260975014 | 0.0807336252 | 0.1150959304 | 0.1478747791 |
+| B：继续训练，三种子均值 | 0.0261296130 | 0.0806345257 | 0.1153260864 | 0.1478904400 |
+| C：KD，lambda=0.5，三种子均值 | 0.0261612806 | 0.0777307920 | 0.1148829810 | 0.1487391520 |
 
-当前只能确认 HeterCSI 在相同验证协议下具有更强频域预测，具备教师条件；不能把这个优势直接等同于“蒸馏已经提供有效增益”。CA-KS、Hidden State、Attention 和 AL-PL 暂不实现。先完成 B/C 公平实验并检查 Temporal/Antenna 退化，再决定是否值得做特征级蒸馏。
+C 相对 B：Frequency 平均改善 3.6011%，Random 改善 0.3842%，Temporal 退化 0.1212%，Antenna 退化 0.5739%。三个 seed 的验证 Frequency 改善分别为 3.5545%、3.6729%、3.5759%。该表使用统一四任务评测协议，不与前面的教师准入单任务表混用。
 
-兼容性限制：官方 HeterCSI 使用顶层 `models`/`util` 包，适配器要求与其他官方 baseline 分进程加载；Mac 上 Full UPA 的 MPS convolution 在本环境出现 NNPack dtype 错误，因此真实权重 smoke 使用 CPU。正式 CUDA 数值、显存与吞吐仍需在目标 GPU 上记录。
+### 最终测试四任务结果（2000 样本）
+
+| 模型 | Temporal | Frequency | Random | Antenna |
+|---|---:|---:|---:|---:|
+| A：Full UPA 原始 | 0.0273518811 | 0.0866450781 | 0.1179747756 | 0.1429164472 |
+| B：继续训练，三种子均值 | 0.0273899859 | 0.0865073306 | 0.1181623707 | 0.1428773465 |
+| C：KD，lambda=0.5，三种子均值 | 0.0273883709 | **0.0836802582** | **0.1176572861** | 0.1436669528 |
+
+C 相对 B 的平均变化为：Frequency 改善 **3.2680%**，Random 改善 **0.4274%**，Temporal 改善 **0.0059%**（基本持平），Antenna 退化 **0.5526%**。三个 seed 的最终测试 Frequency 改善分别为 3.2727%、3.2927%、3.2387%，方向一致。A 的四任务结果精确复现原始 Full UPA 历史值，B 本身几乎没有改善 Frequency，因此 C 的频域收益不能归因于额外训练本身。
+
+### 开销与产物
+
+| 项目 | A：原始 Full UPA | B：继续训练 | C：HeterCSI KD |
+|---|---:|---:|---:|
+| 参数量 | 21,326,720 | 21,326,720 | 21,326,720 |
+| 三种子平均 5 轮训练耗时 | — | 342.1546 s | 353.5543 s |
+| 峰值训练显存（allocated bytes） | — | 58,230,768,640 | 58,533,857,792 |
+| 最终测试四任务推理耗时 | 48.2416 s | 48.2825 s（均值） | 48.3404 s（均值） |
+| 峰值推理显存（allocated bytes） | 312,787,456 | 312,787,456 | 312,787,456 |
+
+训练与评测硬件为 NVIDIA RTX PRO 6000 Blackwell Server Edition，详细 CUDA、驱动和软件版本见结果摘要。完整 checkpoint、history、日志和逐样本评测 JSON 保留在远端 `runs/hetercsi_frequency_kd/`，不上传 Git；可追踪摘要只保留聚合数值、逐 seed 标量、哈希、开销和环境信息。batch-128 四任务补充评测保留在远端 `runs/hetercsi_frequency_kd/evaluations/validation-b128/`，因固定 AWGN 与 batch 有关，不作为主对比；所有未进入首个 optimizer step 的无效依赖/NumPy 尝试均已排除。
+
+### 结论与后续建议
+
+HeterCSI 的频域教师优势在准入阶段已经成立，正式 B/C 对照进一步证明其 output-level 知识能改善学生 Frequency；教师准入的 53.7997% 优势与蒸馏后的 3.2680% 改善是不同结论，不能互相替代。UPA 几何感知能力大体保留，Temporal 基本持平且 Random 略有改善，但 Antenna 约 0.55% 的退化必须作为权衡记录。
+
+下一步值得先开展小规模的 CA-KS 或 Hidden State 特征级蒸馏研究，并继续监控 Antenna；不建议在未验证特征级收益前直接扩展到完整 AL-PL。当前 V1 的模型骨干、UPA 几何编码、Relative Position Bias、Encoder-Decoder、参数共享和四任务定义均未改变。
+
+兼容性限制：官方 HeterCSI 使用顶层 `models`/`util` 包，适配器要求与其他官方 baseline 分进程加载；Mac 上 Full UPA 的 MPS convolution 在本环境出现 NNPack dtype 错误，因此历史真实权重 smoke 使用 CPU。本次正式 CUDA 数值、显存与吞吐已经记录；迁移到其他 GPU 时仍应重新检查环境与数值。

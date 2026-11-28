@@ -1,0 +1,854 @@
+{
+  "admission_reproduction": {
+    "absolute_difference": 1.8382561306484746e-09,
+    "expected_full_upa_frequency_nmse": 0.08087479794141836,
+    "observed_full_upa_frequency_nmse": 0.08087479610316223
+  },
+  "artifacts": "Full checkpoints, histories, logs, and per-sample evaluation JSON remain under runs/hetercsi_frequency_kd; they are not uploaded to Git.",
+  "c_vs_b_mean_change_percent": {
+    "test": {
+      "frequency": -3.268014870620034,
+      "random_block": -0.42744964422951354,
+      "spatial_group": 0.5526462095393077,
+      "temporal": -0.0058963570597795854
+    },
+    "validation": {
+      "frequency": -3.601104713330102,
+      "random_block": -0.38421957656105427,
+      "spatial_group": 0.5738789313216015,
+      "temporal": 0.12119427905933772
+    }
+  },
+  "code": {
+    "commit": "814ecb3d5859b667b52a464d1ee2da34248a8092",
+    "repository": "https://github.com/ruqiantang/CSI_mode"
+  },
+  "data": {
+    "test": {
+      "samples": 2000,
+      "sha256": "d1efd39fe9ceda50dd6571aeb1a70f4907c83599d335559e947fec430f2dfc6d",
+      "source_file": "D4/X_val.mat"
+    },
+    "train": {
+      "samples": 9000,
+      "sha256": "67c846f915f2ebed9232ce36ea0569b4b230465053a9d823a12cf2526fe66802",
+      "source_file": "D4/X_train.mat"
+    },
+    "validation": {
+      "samples": 1000,
+      "sha256": "8d8f2b2026f2441a31820a03d7706d0517a978eb342c7c7ed7fd2ee6db56f11b",
+      "source_file": "D4/X_test.mat"
+    }
+  },
+  "evaluation_protocol": {
+    "batch_size": 2,
+    "name": "d4-official-aligned-v2",
+    "nmse_reduction": "mean per-sample hidden-region power ratio",
+    "noise_snr_db": 20.0,
+    "normalization": "none; original physical complex CSI",
+    "seed": 17,
+    "task_seed_offset": 1000003,
+    "tasks": [
+      "temporal",
+      "frequency",
+      "random_block",
+      "spatial_group"
+    ]
+  },
+  "excluded_from_primary_results": [
+    "failed dependency attempts before the first optimizer step",
+    "invalid NumPy 1.26.4 attempt stopped before the first optimizer step",
+    "batch-128 four-task supplementary evaluation; fixed AWGN is batch-dependent and primary comparison uses batch 2"
+  ],
+  "frequency_relative_improvement_percent_by_seed": {
+    "test": [
+      3.272661249390959,
+      3.2926549663334392,
+      3.238736886255068
+    ],
+    "validation": [
+      3.554545871394928,
+      3.67285677537008,
+      3.575903920391859
+    ]
+  },
+  "hardware": {
+    "cuda": "12.8",
+    "driver": "595.104.02",
+    "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+    "gpu_memory_mib": 97887,
+    "h5py": "3.16.0",
+    "numpy": "2.3.2",
+    "scipy": "1.18.1",
+    "torch": "2.8.0+cu128"
+  },
+  "lambda_sweep_seed17": [
+    {
+      "best_epoch": 3,
+      "lambda_kd": 0.0,
+      "parameter_count": 21326720,
+      "peak_memory_bytes": 58230768640.0,
+      "seed": 17,
+      "selection_validation_nmse": {
+        "frequency": 0.08088690258095625,
+        "random": 0.051231687551712014,
+        "spatial": 0.059652973630039866,
+        "temporal": 0.02617372658614587
+      },
+      "student_init_sha256": "b6239f53009c3be6686673f69987d5c47605b04d8be896820dfdc8d1cd96e28d",
+      "teacher_checkpoint_sha256": null,
+      "train_time_seconds_5_epochs": 354.45592961180955
+    },
+    {
+      "best_epoch": 3,
+      "lambda_kd": 0.05,
+      "parameter_count": 21326720,
+      "peak_memory_bytes": 58533857792.0,
+      "seed": 17,
+      "selection_validation_nmse": {
+        "frequency": 0.08037851999625256,
+        "random": 0.051219388721590355,
+        "spatial": 0.05963164571445678,
+        "temporal": 0.026162160361146918
+      },
+      "student_init_sha256": "b6239f53009c3be6686673f69987d5c47605b04d8be896820dfdc8d1cd96e28d",
+      "teacher_checkpoint_sha256": "afa4adfbc81a417d87d34ea8795a95e48384cc2887fffbc193a17233485f6a2c",
+      "train_time_seconds_5_epochs": 353.1888238498941
+    },
+    {
+      "best_epoch": 3,
+      "lambda_kd": 0.1,
+      "parameter_count": 21326720,
+      "peak_memory_bytes": 58533857792.0,
+      "seed": 17,
+      "selection_validation_nmse": {
+        "frequency": 0.07994682832886801,
+        "random": 0.051219808209231533,
+        "spatial": 0.05962390802220647,
+        "temporal": 0.0261567008398568
+      },
+      "student_init_sha256": "b6239f53009c3be6686673f69987d5c47605b04d8be896820dfdc8d1cd96e28d",
+      "teacher_checkpoint_sha256": "afa4adfbc81a417d87d34ea8795a95e48384cc2887fffbc193a17233485f6a2c",
+      "train_time_seconds_5_epochs": 354.6234506452456
+    },
+    {
+      "best_epoch": 2,
+      "lambda_kd": 0.2,
+      "parameter_count": 21326720,
+      "peak_memory_bytes": 58533857792.0,
+      "seed": 17,
+      "selection_validation_nmse": {
+        "frequency": 0.07925876753860804,
+        "random": 0.05124193172966172,
+        "spatial": 0.05961512465569508,
+        "temporal": 0.02618145597904549
+      },
+      "student_init_sha256": "b6239f53009c3be6686673f69987d5c47605b04d8be896820dfdc8d1cd96e28d",
+      "teacher_checkpoint_sha256": "afa4adfbc81a417d87d34ea8795a95e48384cc2887fffbc193a17233485f6a2c",
+      "train_time_seconds_5_epochs": 353.450665417593
+    },
+    {
+      "best_epoch": 5,
+      "lambda_kd": 0.5,
+      "parameter_count": 21326720,
+      "peak_memory_bytes": 58533857792.0,
+      "seed": 17,
+      "selection_validation_nmse": {
+        "frequency": 0.07796846996837274,
+        "random": 0.05136952127942058,
+        "spatial": 0.0597434997489948,
+        "temporal": 0.026215358118839495
+      },
+      "student_init_sha256": "b6239f53009c3be6686673f69987d5c47605b04d8be896820dfdc8d1cd96e28d",
+      "teacher_checkpoint_sha256": "afa4adfbc81a417d87d34ea8795a95e48384cc2887fffbc193a17233485f6a2c",
+      "train_time_seconds_5_epochs": 353.2390933004208
+    }
+  ],
+  "multi_seed_training": {
+    "B": [
+      {
+        "best_epoch": 3,
+        "lambda_kd": 0.0,
+        "parameter_count": 21326720,
+        "peak_memory_bytes": 58230768640.0,
+        "seed": 17,
+        "selection_validation_nmse": {
+          "frequency": 0.08088690258095625,
+          "random": 0.051231687551712014,
+          "spatial": 0.059652973630039866,
+          "temporal": 0.02617372658614587
+        },
+        "student_init_sha256": "b6239f53009c3be6686673f69987d5c47605b04d8be896820dfdc8d1cd96e28d",
+        "teacher_checkpoint_sha256": null,
+        "train_time_seconds_5_epochs": 354.45592961180955
+      },
+      {
+        "best_epoch": 4,
+        "lambda_kd": 0.0,
+        "parameter_count": 21326720,
+        "peak_memory_bytes": 58230768640.0,
+        "seed": 42,
+        "selection_validation_nmse": {
+          "frequency": 0.0808268265980689,
+          "random": 0.051220825194836575,
+          "spatial": 0.059678588674533815,
+          "temporal": 0.02616674464345741
+        },
+        "student_init_sha256": "b6239f53009c3be6686673f69987d5c47605b04d8be896820dfdc8d1cd96e28d",
+        "teacher_checkpoint_sha256": null,
+        "train_time_seconds_5_epochs": 335.96808386733755
+      },
+      {
+        "best_epoch": 4,
+        "lambda_kd": 0.0,
+        "parameter_count": 21326720,
+        "peak_memory_bytes": 58230768640.0,
+        "seed": 73,
+        "selection_validation_nmse": {
+          "frequency": 0.08076025049239226,
+          "random": 0.05122567168906957,
+          "spatial": 0.05963831480164599,
+          "temporal": 0.026149892290888682
+        },
+        "student_init_sha256": "b6239f53009c3be6686673f69987d5c47605b04d8be896820dfdc8d1cd96e28d",
+        "teacher_checkpoint_sha256": null,
+        "train_time_seconds_5_epochs": 336.0398354511708
+      }
+    ],
+    "C": [
+      {
+        "best_epoch": 5,
+        "lambda_kd": 0.5,
+        "parameter_count": 21326720,
+        "peak_memory_bytes": 58533857792.0,
+        "seed": 17,
+        "selection_validation_nmse": {
+          "frequency": 0.07796846996837274,
+          "random": 0.05136952127942058,
+          "spatial": 0.0597434997489948,
+          "temporal": 0.026215358118839495
+        },
+        "student_init_sha256": "b6239f53009c3be6686673f69987d5c47605b04d8be896820dfdc8d1cd96e28d",
+        "teacher_checkpoint_sha256": "afa4adfbc81a417d87d34ea8795a95e48384cc2887fffbc193a17233485f6a2c",
+        "train_time_seconds_5_epochs": 353.2390933004208
+      },
+      {
+        "best_epoch": 1,
+        "lambda_kd": 0.5,
+        "parameter_count": 21326720,
+        "peak_memory_bytes": 58533857792.0,
+        "seed": 42,
+        "selection_validation_nmse": {
+          "frequency": 0.07785643691508258,
+          "random": 0.05131021562401086,
+          "spatial": 0.0597340897396417,
+          "temporal": 0.026180192941170594
+        },
+        "student_init_sha256": "b6239f53009c3be6686673f69987d5c47605b04d8be896820dfdc8d1cd96e28d",
+        "teacher_checkpoint_sha256": "afa4adfbc81a417d87d34ea8795a95e48384cc2887fffbc193a17233485f6a2c",
+        "train_time_seconds_5_epochs": 353.82594190957025
+      },
+      {
+        "best_epoch": 4,
+        "lambda_kd": 0.5,
+        "parameter_count": 21326720,
+        "peak_memory_bytes": 58533857792.0,
+        "seed": 73,
+        "selection_validation_nmse": {
+          "frequency": 0.07784666621376812,
+          "random": 0.05138921014066077,
+          "spatial": 0.05977312283207572,
+          "temporal": 0.026215928890211362
+        },
+        "student_init_sha256": "b6239f53009c3be6686673f69987d5c47605b04d8be896820dfdc8d1cd96e28d",
+        "teacher_checkpoint_sha256": "afa4adfbc81a417d87d34ea8795a95e48384cc2887fffbc193a17233485f6a2c",
+        "train_time_seconds_5_epochs": 353.59787749592215
+      }
+    ]
+  },
+  "protocol": "hetercsi-frequency-output-kd-v1-results",
+  "scope": "HeterCSI to Full UPA output-level frequency KD; admission and KD results are distinct",
+  "selection": {
+    "lambda_candidates": [
+      0.05,
+      0.1,
+      0.2,
+      0.5
+    ],
+    "lambda_selection": "seed 17 five-epoch validation sweep only",
+    "multi_seed": "after lambda selection, B/C pairs run for seeds 17, 42, 73",
+    "selected_lambda_kd": 0.5,
+    "test_used_for_selection": false
+  },
+  "test": {
+    "A": {
+      "checkpoint_sha256": [
+        "b6239f53009c3be6686673f69987d5c47605b04d8be896820dfdc8d1cd96e28d"
+      ],
+      "clean_target": {
+        "frequency": {
+          "mean": 0.08664507807040354,
+          "sample_std": 0.0,
+          "values": [
+            0.08664507807040354
+          ]
+        },
+        "random_block": {
+          "mean": 0.11797477556637023,
+          "sample_std": 0.0,
+          "values": [
+            0.11797477556637023
+          ]
+        },
+        "spatial_group": {
+          "mean": 0.14291644722025376,
+          "sample_std": 0.0,
+          "values": [
+            0.14291644722025376
+          ]
+        },
+        "temporal": {
+          "mean": 0.027351881081209284,
+          "sample_std": 0.0,
+          "values": [
+            0.027351881081209284
+          ]
+        }
+      },
+      "cuda_peak_allocated_bytes": 312787456,
+      "four_task_inference_seconds": {
+        "mean": 48.24164356617257,
+        "values": [
+          48.24164356617257
+        ]
+      },
+      "noisy_target": {
+        "frequency": {
+          "mean": 0.09574162991112098,
+          "sample_std": 0.0,
+          "values": [
+            0.09574162991112098
+          ]
+        },
+        "random_block": {
+          "mean": 0.12670932371122762,
+          "sample_std": 0.0,
+          "values": [
+            0.12670932371122762
+          ]
+        },
+        "spatial_group": {
+          "mean": 0.15163813936011866,
+          "sample_std": 0.0,
+          "values": [
+            0.15163813936011866
+          ]
+        },
+        "temporal": {
+          "mean": 0.03712001985916868,
+          "sample_std": 0.0,
+          "values": [
+            0.03712001985916868
+          ]
+        }
+      },
+      "seeds": [
+        17
+      ]
+    },
+    "B": {
+      "checkpoint_sha256": [
+        "56e9f95e585ea60df7cc92b747c60fe35a8ff8e375543937046ddd903e816809",
+        "57a146cb50d74abfaf04c0a628f9f2d18aad3091553db3a262811e05e6de48a8",
+        "dd1b23967d713e8bb262053d1fed8aa039cc1af13fefc283fd774111655c112a"
+      ],
+      "clean_target": {
+        "frequency": {
+          "mean": 0.08650733062778211,
+          "sample_std": 1.6241875592975457e-05,
+          "values": [
+            0.08651539527116983,
+            0.08648863475713006,
+            0.08651796185504645
+          ]
+        },
+        "random_block": {
+          "mean": 0.11816237073112279,
+          "sample_std": 2.5330553244796177e-05,
+          "values": [
+            0.11817592853395036,
+            0.11813314686558442,
+            0.1181780367938336
+          ]
+        },
+        "spatial_group": {
+          "mean": 0.14287734651961365,
+          "sample_std": 3.0629155981861285e-05,
+          "values": [
+            0.14287721377782872,
+            0.1428467839502555,
+            0.1429080418307567
+          ]
+        },
+        "temporal": {
+          "mean": 0.027389985879611535,
+          "sample_std": 3.123697510988947e-06,
+          "values": [
+            0.027386504661815705,
+            0.02739254400189384,
+            0.02739090897512506
+          ]
+        }
+      },
+      "cuda_peak_allocated_bytes": 312787456,
+      "four_task_inference_seconds": {
+        "mean": 48.28250736898432,
+        "values": [
+          48.508902615867555,
+          48.37553700199351,
+          47.9630824890919
+        ]
+      },
+      "noisy_target": {
+        "frequency": {
+          "mean": 0.09560524278134108,
+          "sample_std": 1.6082327916446268e-05,
+          "values": [
+            0.09561331620253623,
+            0.09558672310924157,
+            0.09561568903224543
+          ]
+        },
+        "random_block": {
+          "mean": 0.12689522857094804,
+          "sample_std": 2.4983851950632503e-05,
+          "values": [
+            0.12690845297463238,
+            0.12686641210783273,
+            0.12691082063037903
+          ]
+        },
+        "spatial_group": {
+          "mean": 0.1516002206724758,
+          "sample_std": 2.9839489714738067e-05,
+          "values": [
+            0.15159997667605057,
+            0.15157050392916427,
+            0.15163018141221254
+          ]
+        },
+        "temporal": {
+          "mean": 0.03715748396158839,
+          "sample_std": 3.157455766896624e-06,
+          "values": [
+            0.03715396255487576,
+            0.03716006277129054,
+            0.03715842655859888
+          ]
+        }
+      },
+      "seeds": [
+        17,
+        42,
+        73
+      ]
+    },
+    "C": {
+      "checkpoint_sha256": [
+        "14b2cf286d8415b970c4e310e70fa1f94b5cb5637ce879cb55b5863e6a9927d9",
+        "c213c12ef9b4829c01166e05a38715a681fbea10b692fa3e532552ea08318193",
+        "0609692f91d7c0d53312477e90b967face2cccbf7949cbbfb1f2caf65f2dc3f2"
+      ],
+      "clean_target": {
+        "frequency": {
+          "mean": 0.08368025819868975,
+          "sample_std": 3.764782885790372e-05,
+          "values": [
+            0.08368403945537284,
+            0.08364086242948543,
+            0.08371587271121098
+          ]
+        },
+        "random_block": {
+          "mean": 0.11765728609781945,
+          "sample_std": 3.456772723105436e-06,
+          "values": [
+            0.11765330145263579,
+            0.11765948147146264,
+            0.11765907536935992
+          ]
+        },
+        "spatial_group": {
+          "mean": 0.14366695275944463,
+          "sample_std": 5.0432228030119914e-05,
+          "values": [
+            0.14370528441475472,
+            0.1436098208577896,
+            0.1436857530057896
+          ]
+        },
+        "temporal": {
+          "mean": 0.02738837086824545,
+          "sample_std": 2.2412827653955504e-05,
+          "values": [
+            0.027400801886047703,
+            0.027362497353577056,
+            0.027401813365111594
+          ]
+        }
+      },
+      "cuda_peak_allocated_bytes": 312787456,
+      "four_task_inference_seconds": {
+        "mean": 48.34037168417126,
+        "values": [
+          48.29925899626687,
+          48.46594563219696,
+          48.255910424049944
+        ]
+      },
+      "noisy_target": {
+        "frequency": {
+          "mean": 0.09280842466372996,
+          "sample_std": 3.6806841732010976e-05,
+          "values": [
+            0.09281181721249596,
+            0.09277003899635747,
+            0.09284341778233647
+          ]
+        },
+        "random_block": {
+          "mean": 0.12639523124399904,
+          "sample_std": 3.565068533925637e-06,
+          "values": [
+            0.1263911286778748,
+            0.12639757651183753,
+            0.12639698854228482
+          ]
+        },
+        "spatial_group": {
+          "mean": 0.15237987570293868,
+          "sample_std": 5.021063924628499e-05,
+          "values": [
+            0.15241816397104413,
+            0.15232302726292982,
+            0.15239843587484211
+          ]
+        },
+        "temporal": {
+          "mean": 0.03715547462599352,
+          "sample_std": 2.184435288833133e-05,
+          "values": [
+            0.03716758159920573,
+            0.03713025758927688,
+            0.03716858468949795
+          ]
+        }
+      },
+      "seeds": [
+        17,
+        42,
+        73
+      ]
+    }
+  },
+  "training_overhead": {
+    "B_mean_seconds_5_epochs": 342.15461631010595,
+    "B_peak_memory_bytes": 58230768640.0,
+    "C_mean_seconds_5_epochs": 353.5543042353044,
+    "C_peak_memory_bytes": 58533857792.0,
+    "parameter_count": 21326720
+  },
+  "training_protocol": {
+    "batch_size": 128,
+    "best_checkpoint_rule": "minimum validation Frequency NMSE within five epochs",
+    "epochs": 5,
+    "eval_batch_size": 128,
+    "frequency_mask": "last 16 of 32 subcarriers",
+    "grad_clip": 1.0,
+    "lr": 1e-05,
+    "name": "hetercsi-frequency-output-kd-v2",
+    "noise_snr_db": 20.0,
+    "precision": "tf32",
+    "seeds": [
+      17,
+      42,
+      73
+    ],
+    "supervision_target": "clean CSI",
+    "updates_per_epoch": 71,
+    "val_seed": 10017,
+    "warmup_epochs": 0,
+    "weight_decay": 0.05
+  },
+  "validation": {
+    "A": {
+      "checkpoint_sha256": [
+        "b6239f53009c3be6686673f69987d5c47605b04d8be896820dfdc8d1cd96e28d"
+      ],
+      "clean_target": {
+        "frequency": {
+          "mean": 0.08073362515639747,
+          "sample_std": 0.0,
+          "values": [
+            0.08073362515639747
+          ]
+        },
+        "random_block": {
+          "mean": 0.11509593041124754,
+          "sample_std": 0.0,
+          "values": [
+            0.11509593041124754
+          ]
+        },
+        "spatial_group": {
+          "mean": 0.14787477907701396,
+          "sample_std": 0.0,
+          "values": [
+            0.14787477907701396
+          ]
+        },
+        "temporal": {
+          "mean": 0.026097501415992156,
+          "sample_std": 0.0,
+          "values": [
+            0.026097501415992156
+          ]
+        }
+      },
+      "cuda_peak_allocated_bytes": 312787456,
+      "four_task_inference_seconds": {
+        "mean": 24.35328956367448,
+        "values": [
+          24.35328956367448
+        ]
+      },
+      "noisy_target": {
+        "frequency": {
+          "mean": 0.08987328321300447,
+          "sample_std": 0.0,
+          "values": [
+            0.08987328321300447
+          ]
+        },
+        "random_block": {
+          "mean": 0.12386484380532056,
+          "sample_std": 0.0,
+          "values": [
+            0.12386484380532056
+          ]
+        },
+        "spatial_group": {
+          "mean": 0.15648445586301388,
+          "sample_std": 0.0,
+          "values": [
+            0.15648445586301388
+          ]
+        },
+        "temporal": {
+          "mean": 0.03586577661894262,
+          "sample_std": 0.0,
+          "values": [
+            0.03586577661894262
+          ]
+        }
+      },
+      "seeds": [
+        17
+      ]
+    },
+    "B": {
+      "checkpoint_sha256": [
+        "56e9f95e585ea60df7cc92b747c60fe35a8ff8e375543937046ddd903e816809",
+        "57a146cb50d74abfaf04c0a628f9f2d18aad3091553db3a262811e05e6de48a8",
+        "dd1b23967d713e8bb262053d1fed8aa039cc1af13fefc283fd774111655c112a"
+      ],
+      "clean_target": {
+        "frequency": {
+          "mean": 0.08063452565809712,
+          "sample_std": 6.323824966004343e-05,
+          "values": [
+            0.08068692632060265,
+            0.08065236739930697,
+            0.08056428325438174
+          ]
+        },
+        "random_block": {
+          "mean": 0.115326086435467,
+          "sample_std": 4.761950547187779e-05,
+          "values": [
+            0.11535270999209024,
+            0.1152711092401296,
+            0.11535444007418118
+          ]
+        },
+        "spatial_group": {
+          "mean": 0.14789043995082224,
+          "sample_std": 3.421960520518318e-05,
+          "values": [
+            0.14789325213897972,
+            0.14785490102681798,
+            0.147923166686669
+          ]
+        },
+        "temporal": {
+          "mean": 0.0261296130012682,
+          "sample_std": 1.0382132695758532e-05,
+          "values": [
+            0.026140498130582272,
+            0.0261285206261673,
+            0.02611982024705503
+          ]
+        }
+      },
+      "cuda_peak_allocated_bytes": 312787456,
+      "four_task_inference_seconds": {
+        "mean": 24.638851375163842,
+        "values": [
+          24.447147950995713,
+          24.91722884727642,
+          24.552177327219397
+        ]
+      },
+      "noisy_target": {
+        "frequency": {
+          "mean": 0.0897753987883528,
+          "sample_std": 6.215376964991169e-05,
+          "values": [
+            0.0898268383257091,
+            0.0897930215112865,
+            0.08970633652806283
+          ]
+        },
+        "random_block": {
+          "mean": 0.12409286001697183,
+          "sample_std": 4.71193983875575e-05,
+          "values": [
+            0.1241188475517556,
+            0.12403846910316497,
+            0.1241212633959949
+          ]
+        },
+        "spatial_group": {
+          "mean": 0.15649910614918916,
+          "sample_std": 3.3690568727084705e-05,
+          "values": [
+            0.15650102917850017,
+            0.15646449525281786,
+            0.15653179401624948
+          ]
+        },
+        "temporal": {
+          "mean": 0.035897726790048184,
+          "sample_std": 1.0161968434038652e-05,
+          "values": [
+            0.035908281264826654,
+            0.03589689003676176,
+            0.03588800906855613
+          ]
+        }
+      },
+      "seeds": [
+        17,
+        42,
+        73
+      ]
+    },
+    "C": {
+      "checkpoint_sha256": [
+        "14b2cf286d8415b970c4e310e70fa1f94b5cb5637ce879cb55b5863e6a9927d9",
+        "c213c12ef9b4829c01166e05a38715a681fbea10b692fa3e532552ea08318193",
+        "0609692f91d7c0d53312477e90b967face2cccbf7949cbbfb1f2caf65f2dc3f2"
+      ],
+      "clean_target": {
+        "frequency": {
+          "mean": 0.07773079195405201,
+          "sample_std": 7.635439739574207e-05,
+          "values": [
+            0.0778188725123182,
+            0.07769012145878515,
+            0.0776833818910527
+          ]
+        },
+        "random_block": {
+          "mean": 0.11488298103450022,
+          "sample_std": 1.7464754517836964e-05,
+          "values": [
+            0.11487190721405205,
+            0.11487392186559736,
+            0.11490311402385123
+          ]
+        },
+        "spatial_group": {
+          "mean": 0.14873915202713883,
+          "sample_std": 0.00010292821706405911,
+          "values": [
+            0.1488205201039091,
+            0.14862344369315542,
+            0.14877349228435197
+          ]
+        },
+        "temporal": {
+          "mean": 0.026161280597366082,
+          "sample_std": 1.8585378119520374e-05,
+          "values": [
+            0.026169982633902692,
+            0.026139940694498365,
+            0.026173918463697193
+          ]
+        }
+      },
+      "cuda_peak_allocated_bytes": 312787456,
+      "four_task_inference_seconds": {
+        "mean": 24.66276369554301,
+        "values": [
+          24.31259201793,
+          24.853932711761445,
+          24.821766356937587
+        ]
+      },
+      "noisy_target": {
+        "frequency": {
+          "mean": 0.08690271432884038,
+          "sample_std": 7.57578556641238e-05,
+          "values": [
+            0.08699012297857553,
+            0.08686201810277998,
+            0.08685600190516561
+          ]
+        },
+        "random_block": {
+          "mean": 0.1236537945298478,
+          "sample_std": 1.7614346419858847e-05,
+          "values": [
+            0.12364241491351277,
+            0.12364488490484656,
+            0.12367408377118409
+          ]
+        },
+        "spatial_group": {
+          "mean": 0.15733805199650427,
+          "sample_std": 0.00010213954789836565,
+          "values": [
+            0.1574187901215628,
+            0.15722322822548448,
+            0.15737213764246552
+          ]
+        },
+        "temporal": {
+          "mean": 0.03592879389723142,
+          "sample_std": 1.7972758560991686e-05,
+          "values": [
+            0.03593751615472138,
+            0.03590812443569302,
+            0.03594074110127986
+          ]
+        }
+      },
+      "seeds": [
+        17,
+        42,
+        73
+      ]
+    }
+  }
+}
