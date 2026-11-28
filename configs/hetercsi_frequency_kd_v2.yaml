@@ -1,0 +1,21 @@
+# Fixed V2 engineering configuration; lambda_caks=0.1 is not tuned.
+ca_ks:
+  student_feature_dim: 512
+  teacher_feature_dim: 512
+  projection_dim: 256
+  num_heads: 8
+  lambda_kd: 0.5
+  lambda_caks: 0.1
+  eps: 0.00000001
+training:
+  epochs: 5
+  batch_size: 128
+  eval_batch_size: 128
+  grad_accum_steps: 1
+  lr: 0.00001
+  weight_decay: 0.05
+  warmup_epochs: 0
+  grad_clip: 1.0
+  val_seed: 10017
+  precision: tf32
+  noise_snr_db: 20.0
